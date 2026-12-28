@@ -94,31 +94,18 @@ function ExpensesContent() {
         propertyFilter !== 'ALL'
           ? `?propertyId=${encodeURIComponent(propertyFilter)}`
           : '';
-      const [props, vends, exps] = await Promise.all([
+      const [props, vends, cats, exps] = await Promise.all([
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
         apiRequest<VendorItem[]>('/expenses/vendors').catch(() => []),
+        apiRequest<ExpenseCategoryItem[]>('/expenses/categories').catch(
+          () => [],
+        ),
         apiRequest<ExpenseItem[]>(`/expenses${qs}`),
       ]);
       setProperties(props);
       setVendors(vends);
+      setCategories(cats);
       setExpenses(exps);
-
-      // Hydrate known categories from existing expenses
-      const seen = new Map<string, ExpenseCategoryItem>();
-      for (const e of exps) {
-        if (e.category_id && e.category_name) {
-          seen.set(e.category_id, {
-            id: e.category_id,
-            name: e.category_name,
-          });
-        }
-      }
-      setCategories((prev) => {
-        for (const c of prev) {
-          if (!seen.has(c.id)) seen.set(c.id, c);
-        }
-        return Array.from(seen.values());
-      });
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to load expenses'));
     } finally {

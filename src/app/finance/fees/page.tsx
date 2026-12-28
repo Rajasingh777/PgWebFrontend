@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   FeeFrequency,
@@ -42,6 +43,7 @@ const FREQUENCIES: FeeFrequency[] = [
 
 function FeesContent() {
   const { selectedTenantId } = useAuth();
+  const { options } = useMetadata();
   const [feeTypes, setFeeTypes] = useState<FeeTypeItem[]>([]);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [createdPlans, setCreatedPlans] = useState<FeePlanItem[]>([]);
@@ -64,12 +66,14 @@ function FeesContent() {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const [fts, props] = await Promise.all([
+      const [fts, props, plans] = await Promise.all([
         apiRequest<FeeTypeItem[]>('/finance/fee-types'),
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
+        apiRequest<FeePlanItem[]>('/finance/fee-plans').catch(() => []),
       ]);
       setFeeTypes(fts);
       setProperties(props);
+      setCreatedPlans(plans);
       if (props.length > 0 && !fpPropId) setFpPropId(props[0].id);
       if (fts.length > 0 && !fpTypeId) setFpTypeId(fts[0].id);
     } catch (err) {
@@ -292,7 +296,10 @@ function FeesContent() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {FREQUENCIES.map((f) => (
+                      {(options.feeFrequencies.length > 0
+                        ? options.feeFrequencies
+                        : FREQUENCIES
+                      ).map((f) => (
                         <SelectItem key={f} value={f}>
                           {f}
                         </SelectItem>
@@ -311,7 +318,7 @@ function FeesContent() {
             {createdPlans.length > 0 && (
               <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
                 <p className="text-xs font-semibold text-slate-500">
-                  Recently Created Plans
+                  Property Fee Plans ({createdPlans.length})
                 </p>
                 {createdPlans.map((pl) => (
                   <div

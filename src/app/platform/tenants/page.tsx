@@ -9,6 +9,7 @@ import type {
   PlanCode,
   PlatformTenant,
   PlatformTenantDetail,
+  SubscriptionPlan,
   TenantStatus,
 } from '@/types/api';
 import {
@@ -63,6 +64,7 @@ function slugify(value: string): string {
 
 export default function PlatformTenantsPage() {
   const [tenants, setTenants] = useState<PlatformTenant[]>([]);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Create modal state
@@ -113,8 +115,14 @@ export default function PlatformTenantsPage() {
   const loadTenants = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiRequest<PlatformTenant[]>('/platform/tenants');
+      const [data, planList] = await Promise.all([
+        apiRequest<PlatformTenant[]>('/platform/tenants'),
+        apiRequest<SubscriptionPlan[]>('/platform/subscription-plans').catch(
+          () => [],
+        ),
+      ]);
       setTenants(data);
+      setPlans(planList);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to load organizations'));
     } finally {
@@ -429,10 +437,11 @@ export default function PlatformTenantsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="STARTER">STARTER</SelectItem>
-                    <SelectItem value="GROWTH">GROWTH</SelectItem>
-                    <SelectItem value="BUSINESS">BUSINESS</SelectItem>
-                    <SelectItem value="ENTERPRISE">ENTERPRISE</SelectItem>
+                    {plans.map((p) => (
+                      <SelectItem key={p.id} value={p.code}>
+                        {p.name} ({p.code})
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

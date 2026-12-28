@@ -629,3 +629,197 @@ export interface StaffEmployeeItem {
   phone: string | null;
   monthly_salary: string | number | null;
 }
+
+// Metadata & New Modules (90-endpoint release)
+export interface LabeledOption {
+  value: string;
+  label: string;
+}
+
+export interface MetadataOptions {
+  propertyTypes: LabeledOption[];
+  propertyStatuses: string[];
+  roomStatuses: string[];
+  bedStatuses: string[];
+  residentStatuses: string[];
+  bookingStatuses: string[];
+  allocationStatuses: string[];
+  billingScopes: LabeledOption[];
+  feeFrequencies: string[];
+  paymentMethods: string[];
+  depositTxnTypes: string[];
+  complaintCategories: string[];
+  complaintPriorities: string[];
+  complaintStatuses: string[];
+  gatePassStatuses: string[];
+  laundryStatuses: string[];
+  housekeepingStatuses: string[];
+  mealTypes: string[];
+  stockTxnTypes: string[];
+  attendanceStatuses: string[];
+  meterTypes: string[];
+  electricitySplitModes: string[];
+  subscriptionStatuses: string[];
+  notificationChannels: string[];
+}
+
+export interface AttachmentItem {
+  id: string;
+  file_name?: string;
+  storage_key?: string;
+  mime_type?: string;
+  size_bytes?: number;
+}
+
+export interface ResidentDocumentItem {
+  id: string;
+  resident_id: string;
+  document_type: string;
+  masked_number: string | null;
+  attachment_id: string;
+  verified_at: string | null;
+  verified_by: string | null;
+  created_at: string;
+}
+
+export interface ResidentAgreementItem {
+  id: string;
+  resident_id: string;
+  version: number;
+  start_date: string;
+  end_date: string | null;
+  attachment_id: string | null;
+  created_at: string;
+}
+
+export interface DesignationItem {
+  id: string;
+  name: string;
+}
+
+export interface RoleAssignmentItem {
+  id: string;
+  membership_id: string;
+  role_id: string;
+  property_id: string | null;
+  role_name?: string;
+  member_name?: string;
+  member_email?: string;
+  property_name?: string | null;
+  created_at: string;
+}
+
+export interface HousekeepingTaskItem {
+  id: string;
+  property_id: string;
+  room_id: string | null;
+  task_name: string;
+  scheduled_at: string;
+  status: string;
+  assigned_to: string | null;
+}
+
+export interface LaundryRequestItem {
+  id: string;
+  property_id: string;
+  resident_id: string;
+  items: unknown;
+  charge: string | number | null;
+  status: string;
+  created_at: string;
+  resident_name?: string;
+}
+
+export interface KitchenItem {
+  id: string;
+  property_id: string;
+  name: string;
+  unit: string;
+  current_stock?: string | number;
+  balance?: string | number;
+}
+
+export interface AssetCategoryItem {
+  id: string;
+  name: string;
+}
+
+export interface AssetRepairItem {
+  id: string;
+  property_id: string;
+  asset_id: string;
+  description: string;
+  estimate: string | number | null;
+  status: string;
+  created_at: string;
+  asset_name?: string;
+}
+
+export interface UtilityMeterItem {
+  id: string;
+  property_id: string;
+  room_id: string | null;
+  meter_type: string;
+  meter_number: string;
+  installed_on: string;
+}
+
+export interface MessMenuItem {
+  id: string;
+  property_id: string;
+  menu_date: string;
+  meal: string;
+  items: string;
+}
+
+export interface VisitorLogItem {
+  id: string;
+  property_id: string;
+  resident_id: string;
+  visitor_name?: string;
+  name?: string;
+  phone?: string | null;
+  purpose: string | null;
+  entry_at: string;
+  resident_name?: string;
+}
+
+export interface LeaveRequestItem {
+  id: string;
+  employee_id: string;
+  from_date: string;
+  to_date: string;
+  reason: string | null;
+  status: string;
+  full_name?: string;
+  employee_code?: string;
+}
+
+export interface ApprovalWorkflowItem {
+  id: string;
+  entity_type: string;
+  min_amount: string | number;
+  created_at?: string;
+}
+
+export interface ApprovalRequestItem {
+  id: string;
+  workflow_id: string;
+  entity_type: string;
+  entity_id: string;
+  status: string;
+  requested_by?: string;
+  decided_by?: string | null;
+  created_at: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  title?: string;
+  message?: string;
+  body?: string;
+  channel?: string;
+  status: string;
+  read_at?: string | null;
+  created_at: string;
+}

@@ -8,6 +8,7 @@ import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   PermissionItem,
   PropertyItem,
+  RoleAssignmentItem,
   RoleItem,
   TenantMember,
 } from '@/types/api';
@@ -47,6 +48,7 @@ export default function OrgRolesPage() {
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [members, setMembers] = useState<TenantMember[]>([]);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
+  const [assignments, setAssignments] = useState<RoleAssignmentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
@@ -69,16 +71,18 @@ export default function OrgRolesPage() {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const [r, p, m, props] = await Promise.all([
+      const [r, p, m, props, asgns] = await Promise.all([
         apiRequest<RoleItem[]>('/roles'),
         apiRequest<PermissionItem[]>('/permissions'),
         apiRequest<TenantMember[]>('/tenant/members').catch(() => []),
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
+        apiRequest<RoleAssignmentItem[]>('/roles/assignments').catch(() => []),
       ]);
       setRoles(r);
       setPermissions(p);
       setMembers(m);
       setProperties(props);
+      setAssignments(asgns);
 
       if (r.length > 0) {
         const target =
@@ -182,6 +186,7 @@ export default function OrgRolesPage() {
       });
       toast.success('Role assigned to member');
       setAssignOpen(false);
+      await loadAll();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to assign role'));
     } finally {
@@ -357,6 +362,37 @@ export default function OrgRolesPage() {
           </CardContent>
         </Card>
       </div>
+
+      {assignments.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Active Role Assignments ({assignments.length})
+            </CardTitle>
+            <CardDescription>
+              Organization-wide and property-scoped role bindings.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {assignments.map((a) => (
+              <div
+                key={a.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-slate-900">
+                    {a.member_name || a.member_email || a.membership_id.slice(0, 8)}
+                  </span>
+                  <Badge variant="secondary">{a.role_name ?? a.role_id.slice(0, 8)}</Badge>
+                </div>
+                <Badge variant="outline">
+                  {a.property_name || (a.property_id ? a.property_id.slice(0, 8) : 'Organization-Wide')}
+                </Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Create Role Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

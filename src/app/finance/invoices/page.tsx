@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { FileMinus, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   FeeTypeItem,
@@ -47,6 +48,7 @@ import {
 
 function InvoicesContent() {
   const { selectedTenantId } = useAuth();
+  const { options } = useMetadata();
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [feeTypes, setFeeTypes] = useState<FeeTypeItem[]>([]);
@@ -386,8 +388,17 @@ function InvoicesContent() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="RESIDENT">RESIDENT</SelectItem>
-                    <SelectItem value="ROOM">ROOM</SelectItem>
+                    {(options.billingScopes.length > 0
+                      ? options.billingScopes
+                      : [
+                          { value: 'RESIDENT', label: 'Resident-wise' },
+                          { value: 'ROOM', label: 'Room-wise' },
+                        ]
+                    ).map((b) => (
+                      <SelectItem key={b.value} value={b.value}>
+                        {b.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

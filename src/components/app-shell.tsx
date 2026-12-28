@@ -7,6 +7,7 @@ import {
   BarChart3,
   Building2,
   CalendarCheck,
+  CheckSquare,
   CreditCard,
   FileSpreadsheet,
   FileText,
@@ -32,6 +33,7 @@ import { cn } from '@/lib/utils';
 import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { NotificationBell } from '@/components/notification-bell';
 import { Separator } from '@/components/ui/separator';
 import {
   Select,
@@ -233,6 +235,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         matchPrefix: true,
         visible: moduleAccess.operations,
       },
+      {
+        label: 'Approvals',
+        href: '/approvals',
+        icon: CheckSquare,
+        visible: true,
+      },
     ].filter((i) => i.visible !== false);
 
     if (opsItems.length > 0) {
@@ -425,7 +433,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <DropdownMenu>
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <DropdownMenu>
             <DropdownMenuTrigger
               className={buttonVariants({
                 variant: 'ghost',
@@ -469,6 +479,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </header>
 
         <main className="flex-1 p-4 lg:p-8">{children}</main>

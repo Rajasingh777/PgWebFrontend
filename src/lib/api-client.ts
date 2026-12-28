@@ -62,7 +62,18 @@ function isTenantScopedPath(path: string): boolean {
     path.startsWith('/tenant') ||
     path.startsWith('/roles') ||
     path.startsWith('/permissions') ||
-    path.startsWith('/properties')
+    path.startsWith('/properties') ||
+    path.startsWith('/residents') ||
+    path.startsWith('/bookings') ||
+    path.startsWith('/allocations') ||
+    path.startsWith('/finance') ||
+    path.startsWith('/expenses') ||
+    path.startsWith('/operations') ||
+    path.startsWith('/reports') ||
+    path.startsWith('/files') ||
+    path.startsWith('/designations') ||
+    path.startsWith('/approvals') ||
+    path.startsWith('/notifications')
   );
 }
 

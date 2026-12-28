@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   BedDouble,
+  FileText,
   Loader2,
   LogOut,
   Plus,
@@ -11,6 +12,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { useMetadata } from '@/contexts/metadata-context';
 import { ApiError, apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   BedItem,
@@ -20,6 +22,7 @@ import type {
   ResidentStatus,
 } from '@/types/api';
 import { OrgShell } from '@/components/org-shell';
+import { ResidentProfileDrawer } from '@/components/resident-profile-drawer';
 import { PageHeader, StatusBadge } from '@/components/shared-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -63,7 +66,9 @@ const RESIDENT_STATUSES: ResidentStatus[] = [
 
 function ResidentsContent() {
   const { selectedTenantId } = useAuth();
+  const { options } = useMetadata();
   const [residents, setResidents] = useState<ResidentItem[]>([]);
+  const [profileTarget, setProfileTarget] = useState<ResidentItem | null>(null);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [propertyFilter, setPropertyFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
@@ -393,6 +398,14 @@ function ResidentsContent() {
                         <Button
                           variant="outline"
                           size="sm"
+                          onClick={() => setProfileTarget(r)}
+                        >
+                          <FileText className="mr-1 h-3.5 w-3.5" />
+                          KYC &amp; Docs
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={() => void openAllocateDialog(r)}
                         >
                           <BedDouble className="mr-1 h-3.5 w-3.5" />
@@ -576,7 +589,10 @@ function ResidentsContent() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {RESIDENT_STATUSES.map((s) => (
+                  {(options.residentStatuses.length > 0
+                    ? options.residentStatuses
+                    : RESIDENT_STATUSES
+                  ).map((s) => (
                     <SelectItem key={s} value={s}>
                       {s}
                     </SelectItem>
@@ -768,6 +784,11 @@ function ResidentsContent() {
           )}
         </DialogContent>
       </Dialog>
+
+      <ResidentProfileDrawer
+        resident={profileTarget}
+        onClose={() => setProfileTarget(null)}
+      />
     </div>
   );
 }

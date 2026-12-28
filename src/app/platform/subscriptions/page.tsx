@@ -9,6 +9,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
+import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   PlatformSubscriptionInvoice,
@@ -62,6 +63,7 @@ const SUB_STATUSES: SaasSubscriptionStatus[] = [
 ];
 
 export default function PlatformSubscriptionsPage() {
+  const { options } = useMetadata();
   const [subs, setSubs] = useState<PlatformSubscriptionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [issuedInvoices, setIssuedInvoices] = useState<
@@ -428,7 +430,10 @@ export default function PlatformSubscriptionsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {SUB_STATUSES.map((s) => (
+                  {(options.subscriptionStatuses.length > 0
+                    ? options.subscriptionStatuses
+                    : SUB_STATUSES
+                  ).map((s) => (
                     <SelectItem key={s} value={s}>
                       {s}
                     </SelectItem>

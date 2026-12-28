@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   CreatePropertyPayload,
@@ -61,6 +62,7 @@ const PROPERTY_TYPES: PropertyType[] = [
 
 export default function PropertiesListPage() {
   const { selectedTenantId } = useAuth();
+  const { options } = useMetadata();
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -278,9 +280,15 @@ export default function PropertiesListPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {PROPERTY_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t.replace('_', ' ')}
+                    {(options.propertyTypes.length > 0
+                      ? options.propertyTypes
+                      : PROPERTY_TYPES.map((t) => ({
+                          value: t,
+                          label: t.replace('_', ' '),
+                        }))
+                    ).map((t) => (
+                      <SelectItem key={t.value} value={t.value}>
+                        {t.label}
                       </SelectItem>
                     ))}
                   </SelectContent>

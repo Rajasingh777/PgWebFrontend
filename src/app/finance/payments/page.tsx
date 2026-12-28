@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   InvoiceItem,
@@ -37,6 +38,7 @@ const METHODS: PaymentMethod[] = ['UPI', 'CASH', 'BANK', 'GATEWAY', 'CHEQUE'];
 
 function PaymentsContent() {
   const { selectedTenantId } = useAuth();
+  const { options } = useMetadata();
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [residents, setResidents] = useState<ResidentItem[]>([]);
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
@@ -250,7 +252,10 @@ function PaymentsContent() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {METHODS.map((m) => (
+                        {(options.paymentMethods.length > 0
+                          ? options.paymentMethods
+                          : METHODS
+                        ).map((m) => (
                           <SelectItem key={m} value={m}>
                             {m}
                           </SelectItem>

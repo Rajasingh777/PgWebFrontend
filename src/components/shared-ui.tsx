@@ -6,14 +6,28 @@ import { cn } from '@/lib/utils';
 
 const STATUS_STYLES: Record<string, string> = {
   ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  TRIAL: 'bg-blue-50 text-blue-700 border-blue-200',
-  CREATED: 'bg-slate-100 text-slate-700 border-slate-200',
-  SUSPENDED: 'bg-amber-50 text-amber-700 border-amber-200',
-  CANCELLED: 'bg-red-50 text-red-700 border-red-200',
-  EXPIRED: 'bg-red-50 text-red-700 border-red-200',
-  GRACE_PERIOD: 'bg-amber-50 text-amber-700 border-amber-200',
-  OCCUPIED: 'bg-rose-50 text-rose-700 border-rose-200',
+  PAID: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  APPROVED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  VERIFIED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  DONE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  DELIVERED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  RESOLVED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  PRESENT: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   VACANT: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  TRIAL: 'bg-blue-50 text-blue-700 border-blue-200',
+  ISSUED: 'bg-blue-50 text-blue-700 border-blue-200',
+  CONFIRMED: 'bg-blue-50 text-blue-700 border-blue-200',
+  CREATED: 'bg-slate-100 text-slate-700 border-slate-200',
+  PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
+  NOTICE: 'bg-amber-50 text-amber-700 border-amber-200',
+  SUSPENDED: 'bg-rose-50 text-rose-700 border-rose-200',
+  CANCELLED: 'bg-rose-50 text-rose-700 border-rose-200',
+  REJECTED: 'bg-rose-50 text-rose-700 border-rose-200',
+  DISABLED: 'bg-rose-50 text-rose-700 border-rose-200',
+  EXPIRED: 'bg-rose-50 text-rose-700 border-rose-200',
+  OVERDUE: 'bg-rose-50 text-rose-700 border-rose-200',
+  OCCUPIED: 'bg-rose-50 text-rose-700 border-rose-200',
+  GRACE_PERIOD: 'bg-amber-50 text-amber-700 border-amber-200',
 };
 
 export function StatusBadge({
@@ -28,7 +42,7 @@ export function StatusBadge({
     <Badge
       variant="outline"
       className={cn(
-        'font-medium',
+        'font-medium tracking-tight',
         STATUS_STYLES[key] ?? 'bg-slate-100 text-slate-700 border-slate-200',
         className,
       )}
@@ -57,7 +71,7 @@ export function PageHeader({
           <p className="mt-1 text-sm text-slate-500">{description}</p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

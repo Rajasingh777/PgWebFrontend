@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type { DepositAccountResponse, ResidentItem } from '@/types/api';
 import { OrgShell } from '@/components/org-shell';
@@ -29,6 +30,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 function DepositsContent() {
   const { selectedTenantId } = useAuth();
+  const { options } = useMetadata();
   const [residents, setResidents] = useState<ResidentItem[]>([]);
   const [selectedResidentId, setSelectedResidentId] = useState('');
   const [deposit, setDeposit] = useState<DepositAccountResponse | null>(null);
@@ -206,9 +208,14 @@ function DepositsContent() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="COLLECT">COLLECT</SelectItem>
-                      <SelectItem value="DEDUCT">DEDUCT</SelectItem>
-                      <SelectItem value="REFUND">REFUND</SelectItem>
+                      {(options.depositTxnTypes.length > 0
+                        ? options.depositTxnTypes
+                        : ['COLLECT', 'DEDUCT', 'REFUND']
+                      ).map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {t}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

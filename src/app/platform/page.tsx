@@ -10,7 +10,11 @@ import {
   CreditCard,
   FileText,
   Home,
+  IndianRupee,
+  Receipt,
   RefreshCw,
+  Sliders,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
@@ -80,6 +84,12 @@ export default function PlatformDashboardPage() {
       icon: Users,
       color: 'text-violet-600',
     },
+    {
+      label: 'SaaS Revenue',
+      value: `₹${stats?.total_subscription_revenue ?? '0.00'}`,
+      icon: IndianRupee,
+      color: 'text-emerald-700',
+    },
   ];
 
   return (
@@ -102,7 +112,7 @@ export default function PlatformDashboardPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -164,6 +174,66 @@ export default function PlatformDashboardPage() {
               className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
             >
               View Plans
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Receipt className="h-4 w-4 text-slate-700" />
+              SaaS Billing
+            </CardTitle>
+            <CardDescription>
+              Manage tenant subscriptions, issue SaaS invoices, and record payments.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/platform/subscriptions"
+              className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+            >
+              Manage Subscriptions
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserCog className="h-4 w-4 text-slate-700" />
+              Platform Users
+            </CardTitle>
+            <CardDescription>
+              Onboard and manage non-root platform support staff accounts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/platform/users"
+              className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+            >
+              Manage Platform Users
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sliders className="h-4 w-4 text-slate-700" />
+              Global Settings
+            </CardTitle>
+            <CardDescription>
+              Configure platform branding and global feature module flags.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/platform/settings"
+              className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+            >
+              Configure Settings
             </Link>
           </CardContent>
         </Card>

@@ -64,6 +64,73 @@ export interface PlatformDashboard {
   total_properties: number;
   total_beds: number;
   total_residents: number;
+  total_subscription_revenue?: string | number;
+}
+
+export interface PlatformTenantDetail {
+  id: string;
+  name: string;
+  slug: string;
+  status: TenantStatus;
+  created_at: string;
+  updated_at?: string;
+  timezone: string | null;
+  currency: string | null;
+  property_count: number;
+  bed_count: number;
+  resident_count: number;
+}
+
+export type SaasSubscriptionStatus =
+  | 'TRIAL'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'GRACE_PERIOD'
+  | 'RESTRICTED'
+  | 'SUSPENDED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export interface PlatformSubscriptionItem {
+  id: string;
+  tenant_id: string;
+  plan_id: string;
+  status: SaasSubscriptionStatus;
+  starts_at: string;
+  ends_at: string | null;
+  created_at: string;
+  tenant_name: string;
+  tenant_slug: string;
+  plan_code: string;
+  plan_name: string;
+}
+
+export interface PlatformSubscriptionInvoice {
+  id: string;
+  tenant_id: string;
+  subscription_id: string;
+  invoice_no: string;
+  period_start: string;
+  period_end: string;
+  amount: string | number;
+  status: string;
+}
+
+export interface PlatformUserItem {
+  id: string;
+  user_id: string;
+  is_root: boolean;
+  status: 'ACTIVE' | 'DISABLED' | string;
+  created_at: string;
+  email: string;
+  full_name: string | null;
+  roles: string[];
+}
+
+export interface PlatformSettingItem {
+  key: string;
+  value: Record<string, unknown>;
+  updated_at: string;
 }
 
 export type TenantStatus = 'CREATED' | 'ACTIVE' | 'SUSPENDED' | 'CANCELLED';
@@ -282,4 +349,283 @@ export interface BedItem {
   status: string;
   room_number?: string;
   is_occupied?: boolean;
+}
+
+// Phase 2-6: Reports & Announcements
+export interface ReportsOverview {
+  total_properties: number;
+  total_beds: number;
+  occupied_beds: number;
+  total_collected: string | number;
+  total_outstanding: string | number;
+  total_approved_expenses: string | number;
+  open_complaints: number;
+}
+
+export interface AnnouncementItem {
+  id: string;
+  tenant_id: string;
+  property_id: string | null;
+  title: string;
+  body: string;
+  published_at: string | null;
+}
+
+// Residents, Bookings, Allocations, Checkout
+export type ResidentStatus =
+  | 'ENQUIRY'
+  | 'BOOKED'
+  | 'ACTIVE'
+  | 'NOTICE'
+  | 'CHECKOUT_PENDING'
+  | 'CHECKED_OUT'
+  | 'ARCHIVED';
+
+export interface ResidentItem {
+  id: string;
+  property_id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  occupation: string | null;
+  employer_or_college: string | null;
+  status: ResidentStatus;
+  created_at: string;
+  bed_id: string | null;
+  bed_number: string | null;
+  room_number: string | null;
+}
+
+export interface CreateResidentPayload {
+  propertyId: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  dateOfBirth?: string;
+  guardianName?: string;
+  guardianPhone?: string;
+  occupation?: string;
+  employerOrCollege?: string;
+}
+
+export interface BookingItem {
+  id: string;
+  property_id: string;
+  resident_id: string;
+  bed_id: string;
+  expected_check_in: string;
+  expected_check_out: string | null;
+  status: string;
+  created_at: string;
+  resident_name?: string;
+  bed_number?: string;
+}
+
+export interface CreateBookingPayload {
+  propertyId: string;
+  residentId: string;
+  bedId: string;
+  expectedCheckIn: string;
+  expectedCheckOut?: string;
+}
+
+export interface AllocateBedPayload {
+  propertyId: string;
+  residentId: string;
+  bedId: string;
+  bookingId?: string;
+  startDate: string;
+  endDate?: string;
+  status: 'HELD' | 'ACTIVE';
+  holdExpiresAt?: string;
+}
+
+export interface CheckoutSummaryResponse {
+  residentId: string;
+  status: string;
+  damageCharges: number;
+  depositBalanceAfterDamage?: number;
+  refundedAmount?: number;
+  [key: string]: unknown;
+}
+
+// Finance
+export interface FeeTypeItem {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export type FeeFrequency = 'ONE_TIME' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+
+export interface FeePlanItem {
+  id: string;
+  property_id: string;
+  fee_type_id: string;
+  name: string;
+  amount: string | number;
+  frequency: FeeFrequency;
+}
+
+export interface InvoiceItemInput {
+  feeTypeId: string;
+  description: string;
+  quantity: number;
+  unitRate: number;
+  amount: number;
+}
+
+export interface InvoiceItem {
+  id: string;
+  property_id: string;
+  billing_scope: 'RESIDENT' | 'ROOM';
+  resident_id: string | null;
+  room_id: string | null;
+  invoice_no: string;
+  billing_key: string | null;
+  issue_date: string;
+  due_date: string;
+  total_amount: string | number;
+  outstanding: string | number;
+  status: string;
+  created_at: string;
+}
+
+export interface CreateInvoicePayload {
+  propertyId: string;
+  billingScope: 'RESIDENT' | 'ROOM';
+  residentId?: string;
+  roomId?: string;
+  invoiceNo: string;
+  billingKey?: string;
+  periodStart?: string;
+  periodEnd?: string;
+  issueDate: string;
+  dueDate: string;
+  items: InvoiceItemInput[];
+}
+
+export type PaymentMethod = 'GATEWAY' | 'CASH' | 'UPI' | 'BANK' | 'CHEQUE';
+
+export interface PaymentResponse {
+  id: string;
+  property_id: string;
+  resident_id: string;
+  amount: string | number;
+  method: PaymentMethod;
+  status: string;
+  idempotency_key: string;
+  paid_at: string;
+}
+
+export interface DepositAccountResponse {
+  id?: string;
+  resident_id?: string;
+  required_amount?: string | number;
+  collected_amount?: string | number;
+  deducted_amount?: string | number;
+  refunded_amount?: string | number;
+  balance?: string | number;
+  transactions?: Array<{
+    id: string;
+    txn_type: 'COLLECT' | 'DEDUCT' | 'REFUND';
+    amount: string | number;
+    note: string | null;
+    created_at: string;
+  }>;
+  [key: string]: unknown;
+}
+
+// Expenses & Vendors
+export interface VendorItem {
+  id: string;
+  name: string;
+  phone: string | null;
+}
+
+export interface ExpenseCategoryItem {
+  id: string;
+  name: string;
+}
+
+export interface ExpenseItem {
+  id: string;
+  property_id: string;
+  category_id: string;
+  vendor_id: string | null;
+  amount: string | number;
+  expense_date: string;
+  description: string | null;
+  approval_status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  submitted_by: string;
+  approved_by: string | null;
+  category_name?: string;
+  vendor_name?: string | null;
+}
+
+// Operations
+export type ComplaintStatus =
+  | 'CREATED'
+  | 'ASSIGNED'
+  | 'ACCEPTED'
+  | 'IN_PROGRESS'
+  | 'RESOLVED'
+  | 'CLOSED'
+  | 'REOPENED'
+  | 'REJECTED';
+
+export type ComplaintPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+export interface ComplaintItem {
+  id: string;
+  property_id: string;
+  resident_id: string | null;
+  room_id: string | null;
+  category: string;
+  title: string;
+  description: string | null;
+  priority: ComplaintPriority;
+  status: ComplaintStatus;
+  created_at: string;
+}
+
+export type GatePassStatus =
+  | 'REQUESTED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'EXITED'
+  | 'RETURNED'
+  | 'CANCELLED';
+
+export interface GatePassItem {
+  id: string;
+  property_id: string;
+  resident_id: string;
+  reason: string;
+  exit_at: string;
+  expected_return_at: string;
+  status: GatePassStatus;
+}
+
+export interface AssetItem {
+  id: string;
+  property_id: string;
+  room_id: string | null;
+  category_id: string;
+  category_name?: string;
+  asset_code: string;
+  name: string;
+  purchase_cost: string | number | null;
+  status?: string;
+}
+
+export type MealType = 'BREAKFAST' | 'LUNCH' | 'SNACKS' | 'DINNER';
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'HALF_DAY' | 'LEAVE';
+
+export interface StaffEmployeeItem {
+  id: string;
+  employee_code: string;
+  full_name: string;
+  phone: string | null;
+  monthly_salary: string | number | null;
 }

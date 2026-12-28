@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  ApiError,
   apiRequest,
   clearTokens,
   getAccessToken,
@@ -29,6 +30,32 @@ import type {
   UserProfile,
 } from '@/types/api';
 
+export interface ModuleAccess {
+  dashboard: boolean;
+  properties: boolean;
+  residents: boolean;
+  finance: boolean;
+  expenses: boolean;
+  operations: boolean;
+  members: boolean;
+  roles: boolean;
+  subscription: boolean;
+  settings: boolean;
+}
+
+const FULL_ACCESS: ModuleAccess = {
+  dashboard: true,
+  properties: true,
+  residents: true,
+  finance: true,
+  expenses: true,
+  operations: true,
+  members: true,
+  roles: true,
+  subscription: true,
+  settings: true,
+};
+
 interface AuthContextValue {
   user: UserProfile | null;
   memberships: Membership[];
@@ -36,6 +63,7 @@ interface AuthContextValue {
   selectedTenantId: string | null;
   activeMembership: Membership | null;
   tenantProfile: TenantProfile | null;
+  moduleAccess: ModuleAccess;
   isPlatformUser: boolean;
   isOrgOwner: boolean;
   isLoading: boolean;
@@ -50,6 +78,18 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+async function probeEndpoint(path: string, tenantId: string): Promise<boolean> {
+  try {
+    await apiRequest(path, { tenantIdOverride: tenantId });
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && err.statusCode === 403) {
+      return false;
+    }
+    return true;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -57,18 +97,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [platformUser, setPlatformUser] = useState<PlatformUser | null>(null);
   const [selectedTenantId, setSelectedTenantId] = useState<string | null>(null);
   const [tenantProfile, setTenantProfile] = useState<TenantProfile | null>(null);
+  const [moduleAccess, setModuleAccess] = useState<ModuleAccess>(FULL_ACCESS);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadTenantProfile = useCallback(async (tenantId: string) => {
-    try {
-      const profile = await apiRequest<TenantProfile>('/tenant/profile', {
-        tenantIdOverride: tenantId,
+  const loadTenantContext = useCallback(
+    async (tenantId: string, isOwner: boolean) => {
+      try {
+        const profile = await apiRequest<TenantProfile>('/tenant/profile', {
+          tenantIdOverride: tenantId,
+        });
+        setTenantProfile(profile);
+      } catch {
+        setTenantProfile(null);
+      }
+
+      if (isOwner) {
+        setModuleAccess(FULL_ACCESS);
+        return;
+      }
+
+      const [
+        dashboard,
+        properties,
+        residents,
+        finance,
+        expenses,
+        operations,
+        members,
+        roles,
+        subscription,
+        settings,
+      ] = await Promise.all([
+        probeEndpoint('/reports/overview', tenantId),
+        probeEndpoint('/properties', tenantId),
+        probeEndpoint('/residents', tenantId),
+        probeEndpoint('/finance/invoices', tenantId),
+        probeEndpoint('/expenses', tenantId),
+        probeEndpoint('/operations/complaints', tenantId),
+        probeEndpoint('/tenant/members', tenantId),
+        probeEndpoint('/roles', tenantId),
+        probeEndpoint('/tenant/subscription', tenantId),
+        probeEndpoint('/tenant/settings', tenantId),
+      ]);
+
+      setModuleAccess({
+        dashboard,
+        properties,
+        residents,
+        finance,
+        expenses,
+        operations,
+        members,
+        roles,
+        subscription,
+        settings,
       });
-      setTenantProfile(profile);
-    } catch {
-      setTenantProfile(null);
-    }
-  }, []);
+    },
+    [],
+  );
 
   const refreshMe = useCallback(async (): Promise<MeResponse | null> => {
     const token = getAccessToken();
@@ -78,6 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPlatformUser(null);
       setSelectedTenantId(null);
       setTenantProfile(null);
+      setModuleAccess(FULL_ACCESS);
       setIsLoading(false);
       return null;
     }
@@ -89,20 +176,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPlatformUser(me.platformUser ?? null);
 
       const storedTenant = getStoredTenantId();
-      const validStored = me.memberships?.some(
-        (m) => m.tenant_id === storedTenant,
-      );
-      const nextTenantId = validStored
-        ? storedTenant
-        : me.memberships?.[0]?.tenant_id ?? null;
+      const matchedMembership =
+        me.memberships?.find((m) => m.tenant_id === storedTenant) ??
+        me.memberships?.[0] ??
+        null;
+      const nextTenantId = matchedMembership?.tenant_id ?? null;
 
       setSelectedTenantId(nextTenantId);
       setStoredTenantId(nextTenantId);
 
-      if (nextTenantId) {
-        await loadTenantProfile(nextTenantId);
+      if (nextTenantId && matchedMembership) {
+        await loadTenantContext(nextTenantId, matchedMembership.is_owner);
       } else {
         setTenantProfile(null);
+        setModuleAccess(FULL_ACCESS);
       }
 
       return me;
@@ -112,11 +199,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPlatformUser(null);
       setSelectedTenantId(null);
       setTenantProfile(null);
+      setModuleAccess(FULL_ACCESS);
       return null;
     } finally {
       setIsLoading(false);
     }
-  }, [loadTenantProfile]);
+  }, [loadTenantContext]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -178,6 +266,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPlatformUser(null);
       setSelectedTenantId(null);
       setTenantProfile(null);
+      setModuleAccess(FULL_ACCESS);
       router.replace('/login');
     }
   }, [router]);
@@ -186,16 +275,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (tenantId: string) => {
       setSelectedTenantId(tenantId);
       setStoredTenantId(tenantId);
-      await loadTenantProfile(tenantId);
+      const membership = memberships.find((m) => m.tenant_id === tenantId);
+      await loadTenantContext(tenantId, Boolean(membership?.is_owner));
     },
-    [loadTenantProfile],
+    [memberships, loadTenantContext],
   );
 
   const refreshTenantProfile = useCallback(async () => {
     if (selectedTenantId) {
-      await loadTenantProfile(selectedTenantId);
+      const membership = memberships.find(
+        (m) => m.tenant_id === selectedTenantId,
+      );
+      await loadTenantContext(selectedTenantId, Boolean(membership?.is_owner));
     }
-  }, [selectedTenantId, loadTenantProfile]);
+  }, [selectedTenantId, memberships, loadTenantContext]);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.tenant_id === selectedTenantId) ?? null,
@@ -210,6 +303,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       selectedTenantId,
       activeMembership,
       tenantProfile,
+      moduleAccess,
       isPlatformUser: Boolean(platformUser),
       isOrgOwner: Boolean(activeMembership?.is_owner),
       isLoading,
@@ -228,6 +322,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       selectedTenantId,
       activeMembership,
       tenantProfile,
+      moduleAccess,
       isLoading,
       login,
       register,

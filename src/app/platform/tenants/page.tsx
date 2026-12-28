@@ -2,12 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Eye, Loader2, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   CreateTenantPayload,
   PlanCode,
   PlatformTenant,
+  PlatformTenantDetail,
   TenantStatus,
 } from '@/types/api';
 import {
@@ -42,6 +43,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -78,6 +86,29 @@ export default function PlatformTenantsPage() {
   const [nextStatus, setNextStatus] = useState<TenantStatus>('ACTIVE');
   const [statusReason, setStatusReason] = useState('');
   const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  // Details drawer state
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [tenantDetail, setTenantDetail] = useState<PlatformTenantDetail | null>(
+    null,
+  );
+
+  async function openTenantDetails(tenantId: string) {
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setTenantDetail(null);
+    try {
+      const detail = await apiRequest<PlatformTenantDetail>(
+        `/platform/tenants/${tenantId}`,
+      );
+      setTenantDetail(detail);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to load organization details'));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
 
   const loadTenants = useCallback(async () => {
     setLoading(true);
@@ -267,18 +298,28 @@ export default function PlatformTenantsPage() {
                       {formatDateTime(t.created_at)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setStatusTarget(t);
-                          setNextStatus(t.status);
-                          setStatusReason('');
-                        }}
-                      >
-                        <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
-                        Change Status
-                      </Button>
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void openTenantDetails(t.id)}
+                        >
+                          <Eye className="mr-1.5 h-3.5 w-3.5" />
+                          Details
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setStatusTarget(t);
+                            setNextStatus(t.status);
+                            setStatusReason('');
+                          }}
+                        >
+                          <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
+                          Status
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
@@ -506,6 +547,86 @@ export default function PlatformTenantsPage() {
           </form>
         </DialogContent>
       </Dialog>
+      {/* Organization Details Drawer */}
+      <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
+        <SheetContent className="sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Organization Details</SheetTitle>
+            <SheetDescription>
+              Global platform inspection (logged to platform audit trail).
+            </SheetDescription>
+          </SheetHeader>
+          {detailLoading ? (
+            <div className="mt-6 space-y-3">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          ) : tenantDetail ? (
+            <div className="mt-6 space-y-5 text-sm">
+              <div className="flex items-start justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    {tenantDetail.name}
+                  </h3>
+                  <p className="font-mono text-xs text-slate-500">
+                    {tenantDetail.slug}
+                  </p>
+                </div>
+                <StatusBadge status={tenantDetail.status} />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-lg border border-slate-200 p-3 text-center">
+                  <p className="text-xs text-slate-500">Properties</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {tenantDetail.property_count}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 p-3 text-center">
+                  <p className="text-xs text-slate-500">Beds</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {tenantDetail.bed_count}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 p-3 text-center">
+                  <p className="text-xs text-slate-500">Residents</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {tenantDetail.resident_count}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-lg bg-slate-50 p-4 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Tenant ID</span>
+                  <span className="font-mono text-slate-800">
+                    {tenantDetail.id}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Timezone</span>
+                  <span className="font-medium text-slate-800">
+                    {tenantDetail.timezone ?? '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Currency</span>
+                  <span className="font-medium text-slate-800">
+                    {tenantDetail.currency ?? '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Created</span>
+                  <span className="text-slate-800">
+                    {formatDateTime(tenantDetail.created_at)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

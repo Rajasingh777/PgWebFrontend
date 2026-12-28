@@ -4,17 +4,28 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  BarChart3,
   Building2,
+  CalendarCheck,
   CreditCard,
+  FileSpreadsheet,
   FileText,
   Home,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
+  Receipt,
   Settings,
   Shield,
   ShieldCheck,
+  Sliders,
+  Store,
+  UserCheck,
+  UserCog,
   Users,
+  Wallet,
+  Wrench,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { cn } from '@/lib/utils';
@@ -32,6 +43,7 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -44,6 +56,12 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   matchPrefix?: boolean;
+  visible?: boolean;
+}
+
+interface NavGroup {
+  title: string;
+  items: NavItem[];
 }
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
@@ -55,6 +73,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     selectedTenantId,
     activeMembership,
     tenantProfile,
+    moduleAccess,
     isPlatformUser,
     isOrgOwner,
     isLoading,
@@ -78,9 +97,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Dynamically build navigation based on user authority
-  const platformNav: NavItem[] = isPlatformUser
-    ? [
+  const navGroups: NavGroup[] = [];
+
+  if (isPlatformUser) {
+    navGroups.push({
+      title: 'Platform Root',
+      items: [
         {
           label: 'Platform Dashboard',
           href: '/platform',
@@ -98,32 +120,162 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           icon: CreditCard,
         },
         {
+          label: 'SaaS Subscriptions',
+          href: '/platform/subscriptions',
+          icon: Receipt,
+        },
+        {
+          label: 'Platform Users',
+          href: '/platform/users',
+          icon: UserCog,
+        },
+        {
+          label: 'Global Settings',
+          href: '/platform/settings',
+          icon: Sliders,
+        },
+        {
           label: 'Audit Logs',
           href: '/platform/audit-logs',
           icon: FileText,
         },
-      ]
-    : [];
+      ],
+    });
+  }
 
-  const orgNav: NavItem[] = activeMembership
-    ? [
-        { label: 'Organization', href: '/org', icon: LayoutDashboard },
-        {
-          label: 'Properties & Beds',
-          href: '/properties',
-          icon: Home,
-          matchPrefix: true,
-        },
-        { label: 'Members', href: '/org/members', icon: Users },
-        { label: 'Roles & Permissions', href: '/org/roles', icon: Shield },
-        {
-          label: 'Subscription & Usage',
-          href: '/org/subscription',
-          icon: CreditCard,
-        },
-        { label: 'Settings', href: '/org/settings', icon: Settings },
-      ]
-    : [];
+  if (activeMembership) {
+    const coreItems: NavItem[] = [
+      {
+        label: 'Analytics Dashboard',
+        href: '/dashboard',
+        icon: BarChart3,
+        visible: moduleAccess.dashboard,
+      },
+      {
+        label: 'Announcements',
+        href: '/announcements',
+        icon: Megaphone,
+        visible: moduleAccess.dashboard,
+      },
+      {
+        label: 'Properties & Beds',
+        href: '/properties',
+        icon: Home,
+        matchPrefix: true,
+        visible: moduleAccess.properties,
+      },
+      {
+        label: 'Residents',
+        href: '/residents',
+        icon: UserCheck,
+        visible: moduleAccess.residents,
+      },
+      {
+        label: 'Bookings & Beds',
+        href: '/bookings',
+        icon: CalendarCheck,
+        visible: moduleAccess.residents,
+      },
+    ].filter((i) => i.visible !== false);
+
+    if (coreItems.length > 0) {
+      navGroups.push({ title: 'Stay Operations', items: coreItems });
+    }
+
+    const financeItems: NavItem[] = [
+      {
+        label: 'Fee Types & Plans',
+        href: '/finance/fees',
+        icon: FileSpreadsheet,
+        visible: moduleAccess.finance,
+      },
+      {
+        label: 'Invoices',
+        href: '/finance/invoices',
+        icon: Receipt,
+        visible: moduleAccess.finance,
+      },
+      {
+        label: 'Payments & Refunds',
+        href: '/finance/payments',
+        icon: Wallet,
+        visible: moduleAccess.finance,
+      },
+      {
+        label: 'Security Deposits',
+        href: '/finance/deposits',
+        icon: CreditCard,
+        visible: moduleAccess.finance,
+      },
+      {
+        label: 'Expenses',
+        href: '/expenses',
+        icon: Receipt,
+        visible: moduleAccess.expenses,
+      },
+      {
+        label: 'Vendors',
+        href: '/vendors',
+        icon: Store,
+        visible: moduleAccess.expenses,
+      },
+    ].filter((i) => i.visible !== false);
+
+    if (financeItems.length > 0) {
+      navGroups.push({ title: 'Finance & Expenses', items: financeItems });
+    }
+
+    const opsItems: NavItem[] = [
+      {
+        label: 'Operations Hub',
+        href: '/operations',
+        icon: Wrench,
+        matchPrefix: true,
+        visible: moduleAccess.operations,
+      },
+    ].filter((i) => i.visible !== false);
+
+    if (opsItems.length > 0) {
+      navGroups.push({ title: 'Facility & Staff', items: opsItems });
+    }
+
+    const adminItems: NavItem[] = [
+      {
+        label: 'Org Overview',
+        href: '/org',
+        icon: LayoutDashboard,
+        visible: true,
+      },
+      {
+        label: 'Members',
+        href: '/org/members',
+        icon: Users,
+        visible: moduleAccess.members,
+      },
+      {
+        label: 'Roles & Permissions',
+        href: '/org/roles',
+        icon: Shield,
+        visible: moduleAccess.roles,
+      },
+      {
+        label: 'Subscription & Usage',
+        href: '/org/subscription',
+        icon: CreditCard,
+        visible: moduleAccess.subscription,
+      },
+      {
+        label: 'Settings',
+        href: '/org/settings',
+        icon: Settings,
+        visible: moduleAccess.settings,
+      },
+    ].filter((i) => i.visible !== false);
+
+    if (adminItems.length > 0) {
+      navGroups.push({ title: 'Organization', items: adminItems });
+    }
+  }
 
   const initials =
     user?.full_name
@@ -196,13 +348,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <nav className="flex-1 space-y-6 overflow-y-auto p-3">
-        {platformNav.length > 0 && (
-          <div className="space-y-1">
+      <nav className="flex-1 space-y-5 overflow-y-auto p-3">
+        {navGroups.map((group) => (
+          <div key={group.title} className="space-y-1">
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Platform Root
+              {group.title}
             </p>
-            {platformNav.map((item) => {
+            {group.items.map((item) => {
               const Icon = item.icon;
               const active = isNavActive(item);
               return (
@@ -223,35 +375,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               );
             })}
           </div>
-        )}
-
-        {orgNav.length > 0 && (
-          <div className="space-y-1">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Organization
-            </p>
-            {orgNav.map((item) => {
-              const Icon = item.icon;
-              const active = isNavActive(item);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                    active
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
+        ))}
       </nav>
 
       <Separator />
@@ -266,12 +390,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
-      {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:px-8">
           <div className="flex items-center gap-3">
@@ -325,16 +447,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </div>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>
-                <div className="flex flex-col space-y-0.5">
-                  <span className="text-sm font-medium">
-                    {user?.full_name || 'User'}
-                  </span>
-                  <span className="text-xs font-normal text-slate-500">
-                    {authorityLabel}
-                  </span>
-                </div>
-              </DropdownMenuLabel>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  <div className="flex flex-col space-y-0.5">
+                    <span className="text-sm font-medium">
+                      {user?.full_name || 'User'}
+                    </span>
+                    <span className="text-xs font-normal text-slate-500">
+                      {authorityLabel}
+                    </span>
+                  </div>
+                </DropdownMenuLabel>
+              </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => void logout()}

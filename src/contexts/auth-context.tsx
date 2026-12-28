@@ -16,6 +16,7 @@ import {
   getAccessToken,
   getRefreshToken,
   getStoredTenantId,
+  setStoredAuditReason,
   setStoredTenantId,
   setTokens,
 } from '@/lib/api-client';
@@ -62,6 +63,8 @@ interface AuthContextValue {
   platformUser: PlatformUser | null;
   selectedTenantId: string | null;
   activeMembership: Membership | null;
+  hasActiveOrgContext: boolean;
+  isRootViewingOrg: boolean;
   tenantProfile: TenantProfile | null;
   moduleAccess: ModuleAccess;
   isPlatformUser: boolean;
@@ -73,6 +76,8 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   refreshMe: () => Promise<MeResponse | null>;
   selectTenant: (tenantId: string) => Promise<void>;
+  enterOrganizationAsRoot: (tenantId: string, auditReason?: string) => Promise<void>;
+  exitRootOrganization: () => void;
   refreshTenantProfile: () => Promise<void>;
 }
 
@@ -178,15 +183,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const storedTenant = getStoredTenantId();
       const matchedMembership =
         me.memberships?.find((m) => m.tenant_id === storedTenant) ??
-        me.memberships?.[0] ??
-        null;
-      const nextTenantId = matchedMembership?.tenant_id ?? null;
+        (me.platformUser && storedTenant ? null : me.memberships?.[0] ?? null);
+      const nextTenantId =
+        me.platformUser && storedTenant
+          ? storedTenant
+          : matchedMembership?.tenant_id ?? null;
 
       setSelectedTenantId(nextTenantId);
       setStoredTenantId(nextTenantId);
 
-      if (nextTenantId && matchedMembership) {
-        await loadTenantContext(nextTenantId, matchedMembership.is_owner);
+      if (nextTenantId) {
+        const isOwnerOrRoot = Boolean(
+          matchedMembership?.is_owner || me.platformUser,
+        );
+        await loadTenantContext(nextTenantId, isOwnerOrRoot);
       } else {
         setTenantProfile(null);
         setModuleAccess(FULL_ACCESS);
@@ -275,25 +285,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (tenantId: string) => {
       setSelectedTenantId(tenantId);
       setStoredTenantId(tenantId);
+      setStoredAuditReason(null);
       const membership = memberships.find((m) => m.tenant_id === tenantId);
-      await loadTenantContext(tenantId, Boolean(membership?.is_owner));
+      await loadTenantContext(
+        tenantId,
+        Boolean(membership?.is_owner || platformUser),
+      );
     },
-    [memberships, loadTenantContext],
+    [memberships, platformUser, loadTenantContext],
   );
+
+  const enterOrganizationAsRoot = useCallback(
+    async (tenantId: string, auditReason?: string) => {
+      setSelectedTenantId(tenantId);
+      setStoredTenantId(tenantId);
+      setStoredAuditReason(
+        auditReason?.trim() || 'Root Owner organization management',
+      );
+      await loadTenantContext(tenantId, true);
+    },
+    [loadTenantContext],
+  );
+
+  const exitRootOrganization = useCallback(() => {
+    setStoredAuditReason(null);
+    const ownTenant = memberships[0]?.tenant_id ?? null;
+    setSelectedTenantId(ownTenant);
+    setStoredTenantId(ownTenant);
+    if (!ownTenant) {
+      setTenantProfile(null);
+    }
+  }, [memberships]);
 
   const refreshTenantProfile = useCallback(async () => {
     if (selectedTenantId) {
       const membership = memberships.find(
         (m) => m.tenant_id === selectedTenantId,
       );
-      await loadTenantContext(selectedTenantId, Boolean(membership?.is_owner));
+      await loadTenantContext(
+        selectedTenantId,
+        Boolean(membership?.is_owner || platformUser),
+      );
     }
-  }, [selectedTenantId, memberships, loadTenantContext]);
+  }, [selectedTenantId, memberships, platformUser, loadTenantContext]);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.tenant_id === selectedTenantId) ?? null,
     [memberships, selectedTenantId],
   );
+
+  const isRootViewingOrg = Boolean(platformUser && selectedTenantId);
+  const hasActiveOrgContext = Boolean(activeMembership || isRootViewingOrg);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -302,6 +344,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       platformUser,
       selectedTenantId,
       activeMembership,
+      hasActiveOrgContext,
+      isRootViewingOrg,
       tenantProfile,
       moduleAccess,
       isPlatformUser: Boolean(platformUser),
@@ -313,6 +357,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       refreshMe,
       selectTenant,
+      enterOrganizationAsRoot,
+      exitRootOrganization,
       refreshTenantProfile,
     }),
     [
@@ -321,6 +367,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       platformUser,
       selectedTenantId,
       activeMembership,
+      hasActiveOrgContext,
+      isRootViewingOrg,
       tenantProfile,
       moduleAccess,
       isLoading,
@@ -329,6 +377,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       refreshMe,
       selectTenant,
+      enterOrganizationAsRoot,
+      exitRootOrganization,
       refreshTenantProfile,
     ],
   );

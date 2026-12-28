@@ -7,6 +7,7 @@ const API_BASE_URL =
 const ACCESS_TOKEN_KEY = 'staysphere_access_token';
 const REFRESH_TOKEN_KEY = 'staysphere_refresh_token';
 const TENANT_ID_KEY = 'staysphere_tenant_id';
+const AUDIT_REASON_KEY = 'staysphere_audit_reason';
 
 export class ApiError extends Error {
   statusCode: number;
@@ -41,6 +42,21 @@ export function clearTokens(): void {
   window.localStorage.removeItem(ACCESS_TOKEN_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_KEY);
   window.localStorage.removeItem(TENANT_ID_KEY);
+  window.localStorage.removeItem(AUDIT_REASON_KEY);
+}
+
+export function getStoredAuditReason(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(AUDIT_REASON_KEY);
+}
+
+export function setStoredAuditReason(reason: string | null): void {
+  if (typeof window === 'undefined') return;
+  if (reason) {
+    window.localStorage.setItem(AUDIT_REASON_KEY, reason);
+  } else {
+    window.localStorage.removeItem(AUDIT_REASON_KEY);
+  }
 }
 
 export function getStoredTenantId(): string | null {
@@ -152,6 +168,10 @@ export async function apiRequest<T>(
       throw new ApiError(400, 'Please select an organization first.');
     }
     headers.set('x-tenant-id', tenantId);
+    const auditReason = getStoredAuditReason();
+    if (auditReason) {
+      headers.set('x-audit-reason', auditReason);
+    }
   }
 
   const res = await fetch(`${API_BASE_URL}${path}`, {

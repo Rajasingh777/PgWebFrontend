@@ -1,8 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Eye, Loader2, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Eye,
+  Loader2,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react';
+import { useAuth } from '@/contexts/auth-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   CreateTenantPayload,
@@ -63,6 +72,8 @@ function slugify(value: string): string {
 }
 
 export default function PlatformTenantsPage() {
+  const router = useRouter();
+  const { enterOrganizationAsRoot } = useAuth();
   const [tenants, setTenants] = useState<PlatformTenant[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [loading, setLoading] = useState(true);
@@ -219,6 +230,11 @@ export default function PlatformTenantsPage() {
     }
   }
 
+  async function handleManageOrganization(tenantId: string) {
+    await enterOrganizationAsRoot(tenantId);
+    router.push('/dashboard');
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -307,6 +323,13 @@ export default function PlatformTenantsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          onClick={() => void handleManageOrganization(t.id)}
+                        >
+                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
+                          Manage Org
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -632,6 +655,17 @@ export default function PlatformTenantsPage() {
                   </span>
                 </div>
               </div>
+
+              <Button
+                className="w-full"
+                onClick={() => {
+                  setDetailOpen(false);
+                  void handleManageOrganization(tenantDetail.id);
+                }}
+              >
+                <ArrowUpRight className="mr-2 h-4 w-4" />
+                Manage Organization
+              </Button>
             </div>
           ) : null}
         </SheetContent>

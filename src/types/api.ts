@@ -823,3 +823,14 @@ export interface NotificationItem {
   read_at?: string | null;
   created_at: string;
 }
+
+export interface PlatformPermissionItem {
+  id: string;
+  permission_key: string;
+}
+
+export interface PlatformRoleItem {
+  id: string;
+  name: string;
+  permissions: string[];
+}

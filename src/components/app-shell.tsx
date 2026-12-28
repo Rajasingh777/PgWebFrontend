@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   BarChart3,
   Building2,
   CalendarCheck,
@@ -30,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { cn } from '@/lib/utils';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { NotificationBell } from '@/components/notification-bell';
@@ -74,6 +75,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     memberships,
     selectedTenantId,
     activeMembership,
+    hasActiveOrgContext,
+    isRootViewingOrg,
     tenantProfile,
     moduleAccess,
     isPlatformUser,
@@ -81,6 +84,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     isLoading,
     isAuthenticated,
     selectTenant,
+    exitRootOrganization,
     logout,
   } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -132,6 +136,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           icon: UserCog,
         },
         {
+          label: 'Platform Roles',
+          href: '/platform/roles',
+          icon: Shield,
+        },
+        {
           label: 'Global Settings',
           href: '/platform/settings',
           icon: Sliders,
@@ -145,7 +154,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     });
   }
 
-  if (activeMembership) {
+  if (hasActiveOrgContext) {
     const coreItems: NavItem[] = [
       {
         label: 'Analytics Dashboard',
@@ -481,6 +490,32 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </DropdownMenu>
           </div>
         </header>
+
+        {isRootViewingOrg && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-2 text-xs text-indigo-950 lg:px-8">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-indigo-600" />
+              <span>
+                Viewing as Root Owner:{' '}
+                <strong className="font-semibold">
+                  {tenantProfile?.name ?? selectedTenantId}
+                </strong>
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 border-indigo-300 bg-white text-xs text-indigo-900 hover:bg-indigo-100"
+              onClick={() => {
+                exitRootOrganization();
+                router.push('/platform/dashboard');
+              }}
+            >
+              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+              Back to Platform
+            </Button>
+          </div>
+        )}
 
         <main className="flex-1 p-4 lg:p-8">{children}</main>
       </div>

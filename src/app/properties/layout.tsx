@@ -19,11 +19,11 @@ export default function PropertiesLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { activeMembership, isPlatformUser, isLoading } = useAuth();
+  const { hasActiveOrgContext, isPlatformUser, isLoading } = useAuth();
 
   return (
     <AppShell>
-      {!isLoading && !activeMembership ? (
+      {!isLoading && !hasActiveOrgContext ? (
         <div className="mx-auto max-w-lg py-12">
           <Card>
             <CardHeader>

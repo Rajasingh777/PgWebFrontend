@@ -3,10 +3,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { Loader2, Plus, RefreshCw, Shield } from 'lucide-react';
+import {
+  Loader2,
+  Lock,
+  Plus,
+  RefreshCw,
+  Shield,
+  UserCheck,
+  UserX,
+} from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type { TenantMember } from '@/types/api';
+import { ResetPasswordModal } from '@/components/reset-password-modal';
 import {
   formatDateTime,
   PageHeader,
@@ -36,7 +45,7 @@ import {
 } from '@/components/ui/table';
 
 export default function OrgMembersPage() {
-  const { selectedTenantId } = useAuth();
+  const { selectedTenantId, isRootViewingOrg } = useAuth();
   const [members, setMembers] = useState<TenantMember[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -46,6 +55,8 @@ export default function OrgMembersPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<TenantMember | null>(null);
 
   const loadMembers = useCallback(async () => {
     if (!selectedTenantId) return;
@@ -100,6 +111,25 @@ export default function OrgMembersPage() {
     }
   }
 
+  async function handleToggleMemberStatus(member: TenantMember) {
+    const nextStatus = member.status === 'ACTIVE' ? 'REVOKED' : 'ACTIVE';
+    setTogglingId(member.membership_id);
+    try {
+      await apiRequest(`/tenant/members/${member.membership_id}/status`, {
+        method: 'PATCH',
+        body: { status: nextStatus },
+      });
+      toast.success(
+        `Member ${member.full_name || member.email || ''} ${nextStatus === 'ACTIVE' ? 'activated' : 'deactivated'}`,
+      );
+      await loadMembers();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update member status'));
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -143,13 +173,14 @@ export default function OrgMembersPage() {
                 <TableHead>Authority</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Joined</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <TableRow key={idx}>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={6}>
                       <Skeleton className="h-6 w-full" />
                     </TableCell>
                   </TableRow>
@@ -157,7 +188,7 @@ export default function OrgMembersPage() {
               ) : members.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={5}
+                    colSpan={6}
                     className="py-10 text-center text-sm text-slate-500"
                   >
                     No members found.
@@ -169,9 +200,6 @@ export default function OrgMembersPage() {
                     <TableCell>
                       <div className="font-medium text-slate-900">
                         {m.full_name || 'Unnamed User'}
-                      </div>
-                      <div className="font-mono text-xs text-slate-500">
-                        {m.membership_id.slice(0, 8)}…
                       </div>
                     </TableCell>
                     <TableCell className="text-xs text-slate-700">
@@ -194,6 +222,44 @@ export default function OrgMembersPage() {
                     </TableCell>
                     <TableCell className="text-xs text-slate-500">
                       {formatDateTime(m.created_at)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1.5">
+                        {!m.is_owner &&
+                          (m.status === 'ACTIVE' || m.status === 'REVOKED') && (
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="h-8 w-8 rounded-lg border-slate-200"
+                              title={
+                                m.status === 'ACTIVE'
+                                  ? 'Deactivate Member'
+                                  : 'Activate Member'
+                              }
+                              disabled={togglingId === m.membership_id}
+                              onClick={() => void handleToggleMemberStatus(m)}
+                            >
+                              {togglingId === m.membership_id ? (
+                                <Loader2 className="h-4 w-4 animate-spin text-slate-500" />
+                              ) : m.status === 'ACTIVE' ? (
+                                <UserX className="h-4 w-4 text-rose-600" />
+                              ) : (
+                                <UserCheck className="h-4 w-4 text-emerald-600" />
+                              )}
+                            </Button>
+                          )}
+                        {(!m.is_owner || isRootViewingOrg) && (
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-8 w-8 rounded-lg border-slate-200"
+                            title="Reset Password"
+                            onClick={() => setResetTarget(m)}
+                          >
+                            <Lock className="h-4 w-4 text-slate-600" />
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
@@ -275,6 +341,33 @@ export default function OrgMembersPage() {
           </form>
         </DialogContent>
       </Dialog>
+      <ResetPasswordModal
+        open={Boolean(resetTarget)}
+        onOpenChange={(o) => {
+          if (!o) setResetTarget(null);
+        }}
+        targetName={
+          resetTarget?.full_name || resetTarget?.email || 'Member'
+        }
+        onSubmit={async ({ newPassword, confirmNewPassword }) => {
+          if (!resetTarget) return;
+          try {
+            await apiRequest(
+              `/tenant/members/${resetTarget.membership_id}/reset-password`,
+              {
+                method: 'PATCH',
+                body: { newPassword, confirmNewPassword },
+              },
+            );
+            toast.success(
+              `Password reset for ${resetTarget.full_name || resetTarget.email}`,
+            );
+          } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to reset password'));
+            throw err;
+          }
+        }}
+      />
     </div>
   );
 }

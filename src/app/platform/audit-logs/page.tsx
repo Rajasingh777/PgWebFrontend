@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { RefreshCw, Search } from 'lucide-react';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
-import type { PlatformAuditLog } from '@/types/api';
+import type { PlatformAuditLog, PlatformTenant } from '@/types/api';
 import { formatDateTime, PageHeader } from '@/components/shared-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import {
 
 export default function PlatformAuditLogsPage() {
   const [logs, setLogs] = useState<PlatformAuditLog[]>([]);
+  const [tenants, setTenants] = useState<PlatformTenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [tenantFilter, setTenantFilter] = useState('');
 
@@ -31,10 +32,12 @@ export default function PlatformAuditLogsPage() {
       const qs = tenantId?.trim()
         ? `?tenantId=${encodeURIComponent(tenantId.trim())}`
         : '';
-      const data = await apiRequest<PlatformAuditLog[]>(
-        `/platform/audit-logs${qs}`,
-      );
+      const [data, tenantList] = await Promise.all([
+        apiRequest<PlatformAuditLog[]>(`/platform/audit-logs${qs}`),
+        apiRequest<PlatformTenant[]>('/platform/tenants').catch(() => []),
+      ]);
       setLogs(data);
+      setTenants(tenantList);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to load audit logs'));
     } finally {
@@ -101,7 +104,7 @@ export default function PlatformAuditLogsPage() {
                 <TableHead>Timestamp</TableHead>
                 <TableHead>Action</TableHead>
                 <TableHead>Resource</TableHead>
-                <TableHead>Tenant ID</TableHead>
+                <TableHead>Organization</TableHead>
                 <TableHead>Reason</TableHead>
                 <TableHead>IP</TableHead>
               </TableRow>
@@ -138,8 +141,11 @@ export default function PlatformAuditLogsPage() {
                     <TableCell className="text-xs text-slate-700">
                       {log.resource_type}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-500">
-                      {log.tenant_id ? log.tenant_id.slice(0, 8) + '…' : '—'}
+                    <TableCell className="text-xs font-medium text-slate-700">
+                      {log.tenant_id
+                        ? tenants.find((t) => t.id === log.tenant_id)?.name ??
+                          'Organization'
+                        : 'Platform-Wide'}
                     </TableCell>
                     <TableCell className="max-w-xs truncate text-xs text-slate-700">
                       {log.reason ?? '—'}

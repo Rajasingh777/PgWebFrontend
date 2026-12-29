@@ -4,13 +4,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  ArrowRight,
+  Archive,
+  Eye,
   Home,
   Loader2,
-  MapPin,
-  Phone,
+  Pencil,
   Plus,
   RefreshCw,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { useMetadata } from '@/contexts/metadata-context';
@@ -23,14 +24,7 @@ import type {
 import { PageHeader, StatusBadge } from '@/components/shared-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -49,6 +43,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 const PROPERTY_TYPES: PropertyType[] = [
   'BOYS_PG',
@@ -66,6 +68,11 @@ export default function PropertiesListPage() {
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Server-side filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
+  // Create modal
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [code, setCode] = useState('');
@@ -78,18 +85,37 @@ export default function PropertiesListPage() {
   const [contactPhone, setContactPhone] = useState('');
   const [bedCapacityLimit, setBedCapacityLimit] = useState('');
 
+  // Edit modal
+  const [editTarget, setEditTarget] = useState<PropertyItem | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editAddress, setEditAddress] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editState, setEditState] = useState('');
+  const [editPincode, setEditPincode] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editStatus, setEditStatus] = useState('ACTIVE');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Archive confirm modal
+  const [archiveTarget, setArchiveTarget] = useState<PropertyItem | null>(null);
+  const [archiving, setArchiving] = useState(false);
+
   const loadProperties = useCallback(async () => {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const data = await apiRequest<PropertyItem[]>('/properties');
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (statusFilter !== 'ALL') params.set('status', statusFilter);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const data = await apiRequest<PropertyItem[]>(`/properties${qs}`);
       setProperties(data);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to load properties'));
     } finally {
       setLoading(false);
     }
-  }, [selectedTenantId]);
+  }, [selectedTenantId, searchQuery, statusFilter]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -142,6 +168,66 @@ export default function PropertiesListPage() {
     }
   }
 
+  function openEditModal(prop: PropertyItem) {
+    setEditTarget(prop);
+    setEditName(prop.name);
+    setEditAddress(prop.address);
+    setEditCity(prop.city);
+    setEditState(prop.state);
+    setEditPincode(prop.pincode);
+    setEditPhone(prop.contact_phone ?? '');
+    setEditStatus(prop.status);
+  }
+
+  async function handleEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSavingEdit(true);
+    try {
+      await apiRequest(`/properties/${editTarget.id}`, {
+        method: 'PATCH',
+        body: {
+          name: editName.trim(),
+          address: editAddress.trim(),
+          city: editCity.trim(),
+          state: editState.trim(),
+          pincode: editPincode.trim(),
+          contactPhone: editPhone.trim() || undefined,
+          status: editStatus,
+        },
+      });
+      toast.success(`Property "${editName}" updated`);
+      setEditTarget(null);
+      await loadProperties();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update property'));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleArchive() {
+    if (!archiveTarget) return;
+    setArchiving(true);
+    try {
+      await apiRequest(`/properties/${archiveTarget.id}`, {
+        method: 'DELETE',
+      });
+      toast.success(`Property "${archiveTarget.name}" archived`);
+      setArchiveTarget(null);
+      await loadProperties();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to archive property'));
+    } finally {
+      setArchiving(false);
+    }
+  }
+
+  const propStatuses =
+    options.propertyStatuses.length > 0
+      ? options.propertyStatuses
+      : ['ACTIVE', 'INACTIVE', 'ARCHIVED'];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -168,85 +254,138 @@ export default function PropertiesListPage() {
         }
       />
 
-      {loading ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-48 w-full rounded-xl" />
-          ))}
+      {/* Server-side Filter Bar */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-64">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search by code, name, city..."
+            className="bg-white pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-      ) : properties.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <Home className="h-10 w-10 text-slate-300" />
-            <h3 className="mt-3 text-base font-semibold text-slate-900">
-              No properties yet
-            </h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Create your first PG, hostel, or coliving property to start adding
-              rooms and beds.
-            </p>
-            <Button className="mt-4" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Add Property
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {properties.map((prop) => (
-            <Card key={prop.id} className="flex flex-col">
-              <CardHeader>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base">{prop.name}</CardTitle>
-                    <CardDescription className="font-mono text-xs">
+        <Select
+          value={statusFilter}
+          onValueChange={(v) => {
+            if (v) setStatusFilter(v);
+          }}
+        >
+          <SelectTrigger className="w-40 bg-white">
+            <SelectValue placeholder="All Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Status</SelectItem>
+            {propStatuses.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-slate-50/70">
+                <TableHead>Code</TableHead>
+                <TableHead>Property Name</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>City &amp; Pincode</TableHead>
+                <TableHead className="text-right">Bed Cap</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={7}>
+                      <Skeleton className="h-8 w-full" />
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : properties.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={7}
+                    className="py-12 text-center text-sm text-slate-500"
+                  >
+                    <Home className="mx-auto mb-2 h-8 w-8 text-slate-300" />
+                    No properties found.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                properties.map((prop) => (
+                  <TableRow key={prop.id}>
+                    <TableCell className="font-mono text-xs font-semibold text-slate-700">
                       {prop.code}
-                    </CardDescription>
-                  </div>
-                  <StatusBadge status={prop.status} />
-                </div>
-              </CardHeader>
-              <CardContent className="flex-1 space-y-2.5 text-xs text-slate-600">
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary">
-                    {prop.property_type.replace('_', ' ')}
-                  </Badge>
-                  {prop.bed_capacity_limit && (
-                    <Badge variant="outline">
-                      Cap: {prop.bed_capacity_limit} beds
-                    </Badge>
-                  )}
-                </div>
-                <div className="flex items-start gap-1.5">
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                  <span>
-                    {prop.address}, {prop.city}, {prop.state} - {prop.pincode}
-                  </span>
-                </div>
-                {prop.contact_phone && (
-                  <div className="flex items-center gap-1.5">
-                    <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    <span>{prop.contact_phone}</span>
-                  </div>
-                )}
-              </CardContent>
-              <CardFooter className="border-t border-slate-100 pt-3">
-                <Link
-                  href={`/properties/${prop.id}`}
-                  className={buttonVariants({
-                    variant: 'secondary',
-                    size: 'sm',
-                    className: 'w-full',
-                  })}
-                >
-                  Manage Structure &amp; Beds
-                  <ArrowRight className="ml-2 h-3.5 w-3.5" />
-                </Link>
-              </CardFooter>
-            </Card>
-          ))}
-        </div>
-      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="font-semibold text-slate-900">
+                        {prop.name}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {prop.address}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">
+                        {prop.property_type.replace('_', ' ')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs text-slate-700">
+                      {prop.city}, {prop.state} • {prop.pincode}
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-sm">
+                      {prop.bed_capacity_limit ?? '—'}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={prop.status} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <Link
+                          href={`/properties/${prop.id}`}
+                          className={buttonVariants({
+                            variant: 'outline',
+                            size: 'icon',
+                            className: 'h-8 w-8',
+                          })}
+                          title="View / Setup Buildings, Rooms & Beds"
+                        >
+                          <Eye className="h-4 w-4 text-slate-600" />
+                        </Link>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Edit Property"
+                          onClick={() => openEditModal(prop)}
+                        >
+                          <Pencil className="h-4 w-4 text-slate-600" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Archive Property"
+                          onClick={() => setArchiveTarget(prop)}
+                        >
+                          <Archive className="h-4 w-4 text-rose-600" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {/* Create Property Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -254,8 +393,7 @@ export default function PropertiesListPage() {
           <DialogHeader>
             <DialogTitle>Create Property</DialogTitle>
             <DialogDescription>
-              Add a new property under the active organization. Subject to
-              subscription plan limits.
+              Add a new property under the active organization.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4">
@@ -390,6 +528,147 @@ export default function PropertiesListPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Property Dialog */}
+      <Dialog
+        open={Boolean(editTarget)}
+        onOpenChange={(o) => {
+          if (!o) setEditTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Property</DialogTitle>
+            <DialogDescription>{editTarget?.code}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleEdit} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="eName">Name</Label>
+                <Input
+                  id="eName"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Status</Label>
+                <Select
+                  value={editStatus}
+                  onValueChange={(v) => {
+                    if (v) setEditStatus(v);
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {propStatuses.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="eAddr">Address</Label>
+              <Input
+                id="eAddr"
+                value={editAddress}
+                onChange={(e) => setEditAddress(e.target.value)}
+                required
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input
+                placeholder="City"
+                value={editCity}
+                onChange={(e) => setEditCity(e.target.value)}
+                required
+              />
+              <Input
+                placeholder="State"
+                value={editState}
+                onChange={(e) => setEditState(e.target.value)}
+                required
+              />
+              <Input
+                placeholder="Pincode"
+                value={editPincode}
+                onChange={(e) => setEditPincode(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ePhone">Contact Phone</Label>
+              <Input
+                id="ePhone"
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingEdit}>
+                {savingEdit && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Archive Confirm Dialog */}
+      <Dialog
+        open={Boolean(archiveTarget)}
+        onOpenChange={(o) => {
+          if (!o) setArchiveTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Archive Property?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to archive{' '}
+              <span className="font-semibold text-slate-900">
+                {archiveTarget?.name}
+              </span>
+              ?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setArchiveTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={archiving}
+              onClick={() => void handleArchive()}
+            >
+              {archiving && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Archive
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

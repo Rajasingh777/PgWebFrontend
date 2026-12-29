@@ -8,14 +8,18 @@ import {
   ArrowLeft,
   BedDouble,
   Building,
+  CheckCircle2,
   DoorOpen,
   Layers,
   Loader2,
   MapPin,
+  Pencil,
   Plus,
   RefreshCw,
+  Wrench,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
+import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   BedItem,
@@ -66,6 +70,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export default function PropertyDetailPage() {
   const { propertyId } = useParams<{ propertyId: string }>();
   const { selectedTenantId } = useAuth();
+  const { options } = useMetadata();
 
   const [property, setProperty] = useState<PropertyItem | null>(null);
   const [buildings, setBuildings] = useState<BuildingItem[]>([]);
@@ -103,6 +108,15 @@ export default function PropertyDetailPage() {
   const [bedRoomId, setBedRoomId] = useState('');
   const [bedNumber, setBedNumber] = useState('');
   const [savingBed, setSavingBed] = useState(false);
+
+  // Edit Room dialog
+  const [editRoomTarget, setEditRoomTarget] = useState<RoomItem | null>(null);
+  const [erCategory, setErCategory] = useState('');
+  const [erRent, setErRent] = useState('');
+  const [erAc, setErAc] = useState(false);
+  const [erBath, setErBath] = useState(false);
+  const [erStatus, setErStatus] = useState('ACTIVE');
+  const [savingEr, setSavingEr] = useState(false);
 
   const loadFloorsForBuilding = useCallback(
     async (bldgId: string) => {
@@ -318,6 +332,97 @@ export default function PropertyDetailPage() {
     }
   }
 
+  async function handleEditRoom(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editRoomTarget) return;
+    setSavingEr(true);
+    try {
+      await apiRequest(`/properties/${propertyId}/rooms/${editRoomTarget.id}`, {
+        method: 'PATCH',
+        body: {
+          category: erCategory.trim() || undefined,
+          baseRent: Number(erRent),
+          isAc: erAc,
+          hasAttachedBath: erBath,
+          status: erStatus,
+        },
+      });
+      toast.success(`Room ${editRoomTarget.room_number} updated`);
+      setEditRoomTarget(null);
+      await loadAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update room'));
+    } finally {
+      setSavingEr(false);
+    }
+  }
+
+  async function handleBedStatusChange(bedId: string, status: string) {
+    try {
+      await apiRequest(`/properties/${propertyId}/beds/${bedId}`, {
+        method: 'PATCH',
+        body: { status },
+      });
+      toast.success(`Bed status updated to ${status}`);
+      await loadAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update bed status'));
+    }
+  }
+
+  const [editBedTarget, setEditBedTarget] = useState<BedItem | null>(null);
+  const [editBedStatus, setEditBedStatus] = useState('ACTIVE');
+  const [savingBedStatus, setSavingBedStatus] = useState(false);
+
+  const [editBldgTarget, setEditBldgTarget] = useState<BuildingItem | null>(
+    null,
+  );
+  const [editBldgName, setEditBldgName] = useState('');
+  const [savingEditBldg, setSavingEditBldg] = useState(false);
+
+  async function handleSaveBuilding(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editBldgTarget || !editBldgName.trim()) return;
+    setSavingEditBldg(true);
+    try {
+      await apiRequest(
+        `/properties/${propertyId}/buildings/${editBldgTarget.id}`,
+        {
+          method: 'PATCH',
+          body: { name: editBldgName.trim() },
+        },
+      );
+      toast.success(`Building renamed to "${editBldgName.trim()}"`);
+      setEditBldgTarget(null);
+      await loadAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update building'));
+    } finally {
+      setSavingEditBldg(false);
+    }
+  }
+
+  async function handleSaveBedStatus(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editBedTarget) return;
+    setSavingBedStatus(true);
+    try {
+      await apiRequest(`/properties/${propertyId}/beds/${editBedTarget.id}`, {
+        method: 'PATCH',
+        body: { status: editBedStatus },
+      });
+      toast.success(
+        `Bed ${editBedTarget.bed_number} updated to ${editBedStatus}`,
+      );
+      setEditBedTarget(null);
+      await loadAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update bed status'));
+    } finally {
+      setSavingBedStatus(false);
+    }
+  }
+
   const occupiedCount = beds.filter((b) => b.is_occupied).length;
   const vacantCount = beds.length - occupiedCount;
 
@@ -391,10 +496,17 @@ export default function PropertyDetailPage() {
 
         {/* BEDS TAB */}
         <TabsContent value="beds" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-500">
-              Live bed inventory and `is_occupied` status across all rooms.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                Vacant ({vacantCount})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                Occupied ({occupiedCount})
+              </span>
+            </div>
             <Button
               size="sm"
               disabled={rooms.length === 0}
@@ -418,19 +530,20 @@ export default function PropertyDetailPage() {
                     <TableHead>Room</TableHead>
                     <TableHead>Occupancy</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={4}>
+                      <TableCell colSpan={5}>
                         <Skeleton className="h-8 w-full" />
                       </TableCell>
                     </TableRow>
                   ) : beds.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={4}
+                        colSpan={5}
                         className="py-10 text-center text-sm text-slate-500"
                       >
                         No beds configured yet. Add a building, floor, and room
@@ -451,6 +564,50 @@ export default function PropertyDetailPage() {
                         </TableCell>
                         <TableCell>
                           <StatusBadge status={bed.status} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="h-8 w-8 rounded-lg border-slate-200"
+                              title="Edit Bed Status"
+                              onClick={() => {
+                                setEditBedTarget(bed);
+                                setEditBedStatus(bed.status);
+                              }}
+                            >
+                              <Pencil className="h-4 w-4 text-slate-600" />
+                            </Button>
+                            {bed.status === 'ACTIVE' ? (
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 rounded-lg border-slate-200"
+                                title="Mark Maintenance"
+                                onClick={() =>
+                                  void handleBedStatusChange(
+                                    bed.id,
+                                    'MAINTENANCE',
+                                  )
+                                }
+                              >
+                                <Wrench className="h-4 w-4 text-amber-600" />
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 rounded-lg border-slate-200"
+                                title="Mark Active"
+                                onClick={() =>
+                                  void handleBedStatusChange(bed.id, 'ACTIVE')
+                                }
+                              >
+                                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))
@@ -490,19 +647,20 @@ export default function PropertyDetailPage() {
                     <TableHead className="text-right">Base Rent</TableHead>
                     <TableHead>Amenities</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={7}>
+                      <TableCell colSpan={8}>
                         <Skeleton className="h-8 w-full" />
                       </TableCell>
                     </TableRow>
                   ) : rooms.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={7}
+                        colSpan={8}
                         className="py-10 text-center text-sm text-slate-500"
                       >
                         No rooms found. Create a building and floor, then add a
@@ -545,6 +703,38 @@ export default function PropertyDetailPage() {
                         <TableCell>
                           <StatusBadge status={rm.status} />
                         </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setBedRoomId(rm.id);
+                                setBedNumber(`${rm.room_number}-`);
+                                setBedOpen(true);
+                              }}
+                            >
+                              <Plus className="mr-1 h-3.5 w-3.5" />
+                              Add Bed
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="Edit Room"
+                              onClick={() => {
+                                setEditRoomTarget(rm);
+                                setErCategory(rm.category ?? '');
+                                setErRent(String(rm.base_rent));
+                                setErAc(Boolean(rm.is_ac));
+                                setErBath(Boolean(rm.has_attached_bath));
+                                setErStatus(rm.status);
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
                       </TableRow>
                     ))
                   )}
@@ -579,21 +769,36 @@ export default function PropertyDetailPage() {
                   buildings.map((b) => {
                     const selected = b.id === selectedBuildingId;
                     return (
-                      <button
+                      <div
                         key={b.id}
-                        type="button"
-                        onClick={() => void handleSelectBuilding(b.id)}
-                        className={`flex w-full items-center justify-between rounded-lg border p-3 text-left text-sm font-medium transition-colors ${
+                        className={`flex w-full items-center justify-between rounded-lg border p-2.5 text-sm font-medium transition-colors ${
                           selected
                             ? 'border-slate-900 bg-slate-900 text-white'
                             : 'border-slate-200 bg-white hover:bg-slate-50'
                         }`}
                       >
-                        <span className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleSelectBuilding(b.id)}
+                          className="flex flex-1 items-center gap-2 text-left"
+                        >
                           <Building className="h-4 w-4" />
-                          {b.name}
-                        </span>
-                      </button>
+                          <span>{b.name}</span>
+                        </button>
+                        <Button
+                          type="button"
+                          variant={selected ? 'secondary' : 'ghost'}
+                          size="icon"
+                          className="h-7 w-7"
+                          title="Edit Building"
+                          onClick={() => {
+                            setEditBldgTarget(b);
+                            setEditBldgName(b.name);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     );
                   })
                 )}
@@ -862,6 +1067,92 @@ export default function PropertyDetailPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Edit Room Dialog */}
+      <Dialog
+        open={Boolean(editRoomTarget)}
+        onOpenChange={(o) => {
+          if (!o) setEditRoomTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Room {editRoomTarget?.room_number}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleEditRoom} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="erCat">Category</Label>
+                <Input
+                  id="erCat"
+                  value={erCategory}
+                  onChange={(e) => setErCategory(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="erRent">Base Rent (₹)</Label>
+                <Input
+                  id="erRent"
+                  type="number"
+                  value={erRent}
+                  onChange={(e) => setErRent(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Status</Label>
+              <Select
+                value={erStatus}
+                onValueChange={(v) => {
+                  if (v) setErStatus(v);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(options.roomStatuses.length > 0
+                    ? options.roomStatuses
+                    : ['ACTIVE', 'MAINTENANCE', 'RETIRED']
+                  ).map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+              <Label htmlFor="erAc">Air Conditioned (AC)</Label>
+              <Switch id="erAc" checked={erAc} onCheckedChange={setErAc} />
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+              <Label htmlFor="erBath">Attached Bathroom</Label>
+              <Switch
+                id="erBath"
+                checked={erBath}
+                onCheckedChange={setErBath}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditRoomTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingEr}>
+                {savingEr && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* Create Bed Dialog */}
       <Dialog open={bedOpen} onOpenChange={setBedOpen}>
         <DialogContent className="sm:max-w-sm">
@@ -916,6 +1207,105 @@ export default function PropertyDetailPage() {
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
                 Add Bed
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Bed Status Dialog */}
+      <Dialog
+        open={Boolean(editBedTarget)}
+        onOpenChange={(o) => {
+          if (!o) setEditBedTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              Update Bed Status — {editBedTarget?.bed_number}
+            </DialogTitle>
+            <DialogDescription>
+              Room {editBedTarget?.room_number ?? '—'}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveBedStatus} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Status</Label>
+              <Select
+                value={editBedStatus}
+                onValueChange={(v) => {
+                  if (v) setEditBedStatus(v);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(options.bedStatuses.length > 0
+                    ? options.bedStatuses
+                    : ['ACTIVE', 'BLOCKED', 'MAINTENANCE', 'RETIRED']
+                  ).map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditBedTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingBedStatus}>
+                {savingBedStatus && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                Save Status
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Building Dialog */}
+      <Dialog
+        open={Boolean(editBldgTarget)}
+        onOpenChange={(o) => {
+          if (!o) setEditBldgTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Edit Building</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveBuilding} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="ebName">Building Name</Label>
+              <Input
+                id="ebName"
+                value={editBldgName}
+                onChange={(e) => setEditBldgName(e.target.value)}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditBldgTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingEditBldg}>
+                {savingEditBldg && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                Save Building
               </Button>
             </DialogFooter>
           </form>

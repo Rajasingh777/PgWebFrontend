@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, RefreshCw, Shield, UserCog } from 'lucide-react';
+import { Loader2, Lock, Plus, RefreshCw, Shield, UserCog } from 'lucide-react';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type { PlatformUserItem } from '@/types/api';
+import { ResetPasswordModal } from '@/components/reset-password-modal';
 import {
   formatDateTime,
   PageHeader,
@@ -63,6 +64,9 @@ export default function PlatformUsersPage() {
   );
   const [statusReason, setStatusReason] = useState('');
   const [updating, setUpdating] = useState(false);
+
+  // Reset password dialog
+  const [resetTarget, setResetTarget] = useState<PlatformUserItem | null>(null);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -240,22 +244,33 @@ export default function PlatformUsersPage() {
                       {formatDateTime(pu.created_at)}
                     </TableCell>
                     <TableCell className="text-right">
-                      {!pu.is_root && (
+                      <div className="flex justify-end gap-1.5">
+                        {!pu.is_root && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setStatusTarget(pu);
+                              setNextStatus(
+                                pu.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE',
+                              );
+                              setStatusReason('');
+                            }}
+                          >
+                            <UserCog className="mr-1.5 h-3.5 w-3.5" />
+                            {pu.status === 'ACTIVE' ? 'Disable' : 'Enable'}
+                          </Button>
+                        )}
                         <Button
                           variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setStatusTarget(pu);
-                            setNextStatus(
-                              pu.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE',
-                            );
-                            setStatusReason('');
-                          }}
+                          size="icon"
+                          className="h-8 w-8 rounded-lg border-slate-200"
+                          title="Reset Password"
+                          onClick={() => setResetTarget(pu)}
                         >
-                          <UserCog className="mr-1.5 h-3.5 w-3.5" />
-                          {pu.status === 'ACTIVE' ? 'Disable' : 'Enable'}
+                          <Lock className="h-4 w-4 text-slate-600" />
                         </Button>
-                      )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
@@ -410,6 +425,37 @@ export default function PlatformUsersPage() {
           </form>
         </DialogContent>
       </Dialog>
+      <ResetPasswordModal
+        open={Boolean(resetTarget)}
+        onOpenChange={(o) => {
+          if (!o) setResetTarget(null);
+        }}
+        targetName={
+          resetTarget?.full_name || resetTarget?.email || 'Platform User'
+        }
+        onSubmit={async ({ newPassword, confirmNewPassword }) => {
+          if (!resetTarget) return;
+          try {
+            await apiRequest(
+              `/platform/users/${resetTarget.user_id}/reset-password`,
+              {
+                method: 'PATCH',
+                body: {
+                  newPassword,
+                  confirmNewPassword,
+                  reason: 'Reset by Root Admin',
+                },
+              },
+            );
+            toast.success(
+              `Password reset for ${resetTarget.full_name || resetTarget.email}`,
+            );
+          } catch (err) {
+            toast.error(getErrorMessage(err, 'Failed to reset password'));
+            throw err;
+          }
+        }}
+      />
     </div>
   );
 }

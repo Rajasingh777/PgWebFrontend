@@ -8,9 +8,11 @@ import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type {
   ApprovalRequestItem,
   ApprovalWorkflowItem,
+  ExpenseItem,
 } from '@/types/api';
 import { OrgShell } from '@/components/org-shell';
 import {
+  formatCurrency,
   formatDateTime,
   PageHeader,
   StatusBadge,
@@ -56,6 +58,7 @@ function ApprovalsContent() {
   const { selectedTenantId } = useAuth();
   const [workflows, setWorkflows] = useState<ApprovalWorkflowItem[]>([]);
   const [requests, setRequests] = useState<ApprovalRequestItem[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Create workflow
@@ -75,16 +78,18 @@ function ApprovalsContent() {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const [wfs, reqs] = await Promise.all([
+      const [wfs, reqs, exps] = await Promise.all([
         apiRequest<ApprovalWorkflowItem[]>('/approvals/workflows').catch(
           () => [],
         ),
         apiRequest<ApprovalRequestItem[]>('/approvals/requests').catch(
           () => [],
         ),
+        apiRequest<ExpenseItem[]>('/expenses').catch(() => []),
       ]);
       setWorkflows(wfs);
       setRequests(reqs);
+      setExpenses(exps);
       if (wfs.length > 0 && !reqWfId) setReqWfId(wfs[0].id);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to load approvals'));
@@ -210,7 +215,9 @@ function ApprovalsContent() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Entity Type</TableHead>
-                    <TableHead>Entity ID</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead>Requested By</TableHead>
+                    <TableHead className="text-right">Min Amount</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Created</TableHead>
                     <TableHead className="text-right">Decision</TableHead>
@@ -219,27 +226,42 @@ function ApprovalsContent() {
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={5}>
+                      <TableCell colSpan={7}>
                         <Skeleton className="h-8 w-full" />
                       </TableCell>
                     </TableRow>
                   ) : requests.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={5}
+                        colSpan={7}
                         className="py-10 text-center text-sm text-slate-500"
                       >
                         No approval requests found.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    requests.map((req) => (
+                    requests.map((req, idx) => {
+                      const matchedExp = expenses.find(
+                        (e) => e.id === req.entity_id,
+                      );
+                      const refLabel = matchedExp
+                        ? `${matchedExp.category_name ?? 'Expense'} — ₹${matchedExp.amount}`
+                        : `${req.entity_type} Request #${idx + 1}`;
+                      return (
                       <TableRow key={req.id}>
                         <TableCell>
                           <Badge variant="secondary">{req.entity_type}</Badge>
                         </TableCell>
-                        <TableCell className="font-mono text-xs text-slate-600">
-                          {req.entity_id}
+                        <TableCell className="text-sm font-medium text-slate-700">
+                          {refLabel}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-700">
+                          {req.requested_by_name || '—'}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-xs text-slate-700">
+                          {req.min_amount != null
+                            ? formatCurrency(req.min_amount)
+                            : '—'}
                         </TableCell>
                         <TableCell>
                           <StatusBadge status={req.status} />
@@ -274,7 +296,8 @@ function ApprovalsContent() {
                           )}
                         </TableCell>
                       </TableRow>
-                    ))
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>

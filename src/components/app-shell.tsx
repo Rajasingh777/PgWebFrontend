@@ -35,7 +35,6 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { NotificationBell } from '@/components/notification-bell';
-import { Separator } from '@/components/ui/separator';
 import {
   Select,
   SelectContent,
@@ -74,6 +73,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     user,
     memberships,
     selectedTenantId,
+    selectedPropertyId,
+    setSelectedPropertyId,
+    orgProperties,
     activeMembership,
     hasActiveOrgContext,
     isRootViewingOrg,
@@ -97,21 +99,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   if (isLoading || !isAuthenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
         <div className="text-sm text-slate-500">Loading workspace...</div>
       </div>
     );
   }
 
+  const isPlatformRoute = pathname.startsWith('/platform');
   const navGroups: NavGroup[] = [];
 
-  if (isPlatformUser) {
+  if (isPlatformRoute && isPlatformUser) {
     navGroups.push({
       title: 'Platform Root',
       items: [
         {
           label: 'Platform Dashboard',
-          href: '/platform',
+          href: '/platform/dashboard',
           icon: LayoutDashboard,
         },
         {
@@ -152,9 +155,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         },
       ],
     });
-  }
-
-  if (hasActiveOrgContext) {
+  } else if (hasActiveOrgContext) {
     const coreItems: NavItem[] = [
       {
         label: 'Analytics Dashboard',
@@ -166,7 +167,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         label: 'Announcements',
         href: '/announcements',
         icon: Megaphone,
-        visible: moduleAccess.dashboard,
+        visible: moduleAccess.reports,
       },
       {
         label: 'Properties & Beds',
@@ -248,7 +249,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         label: 'Approvals',
         href: '/approvals',
         icon: CheckSquare,
-        visible: true,
+        visible: moduleAccess.approvals,
       },
     ].filter((i) => i.visible !== false);
 
@@ -273,6 +274,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         label: 'Roles & Permissions',
         href: '/org/roles',
         icon: Shield,
+        visible: moduleAccess.roles,
+      },
+      {
+        label: 'Audit Logs',
+        href: '/org/audit-logs',
+        icon: FileText,
         visible: moduleAccess.roles,
       },
       {
@@ -305,7 +312,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     'U';
 
   const authorityLabel = isPlatformUser
-    ? 'Platform Owner'
+    ? 'Root Platform Owner'
     : isOrgOwner
       ? 'Organization Owner'
       : activeMembership
@@ -313,6 +320,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         : 'No Organization';
 
   const isNavActive = (item: NavItem) => {
+    if (item.href === '/platform/dashboard' && pathname === '/platform') {
+      return true;
+    }
     if (item.matchPrefix) {
       return pathname === item.href || pathname.startsWith(`${item.href}/`);
     }
@@ -320,55 +330,25 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-white">
-      <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
+    <div className="flex h-full flex-col bg-slate-950 text-slate-300">
+      <div className="flex h-16 items-center gap-2.5 border-b border-slate-800/80 px-5">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563EB] text-white shadow-sm shadow-blue-500/30">
           <Building2 className="h-4 w-4" />
         </div>
         <div className="flex flex-col">
-          <span className="text-sm font-bold tracking-tight text-slate-900">
+          <span className="text-sm font-bold tracking-tight text-white">
             StaySphere
           </span>
-          <span className="text-[11px] font-medium text-slate-500">
-            Admin Console
+          <span className="text-[11px] font-medium text-slate-400">
+            {isPlatformRoute ? 'Root Platform' : 'Organization Console'}
           </span>
         </div>
       </div>
 
-      {memberships.length > 0 && (
-        <div className="border-b border-slate-200 p-4">
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Active Organization
-          </p>
-          <Select
-            value={selectedTenantId ?? undefined}
-            onValueChange={(val) => {
-              if (val) void selectTenant(val);
-            }}
-          >
-            <SelectTrigger className="w-full bg-slate-50 text-left text-xs font-medium">
-              <SelectValue placeholder="Select organization" />
-            </SelectTrigger>
-            <SelectContent>
-              {memberships.map((m) => (
-                <SelectItem key={m.tenant_id} value={m.tenant_id}>
-                  <span className="truncate">
-                    {m.tenant_id === selectedTenantId && tenantProfile?.name
-                      ? tenantProfile.name
-                      : `Org ${m.tenant_id.slice(0, 8)}`}
-                    {m.is_owner ? ' (Owner)' : ''}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-
       <nav className="flex-1 space-y-5 overflow-y-auto p-3">
         {navGroups.map((group) => (
           <div key={group.title} className="space-y-1">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
               {group.title}
             </p>
             {group.items.map((item) => {
@@ -380,10 +360,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
                   className={cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150',
                     active
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                      ? 'bg-[#2563EB] text-white shadow-sm shadow-blue-600/30'
+                      : 'text-slate-300 hover:bg-slate-800/70 hover:text-white',
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -395,10 +375,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
 
-      <Separator />
-      <div className="p-3">
-        <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+      <div className="border-t border-slate-800/80 p-3">
+        <div className="flex items-center gap-2 rounded-lg bg-slate-900/90 px-3 py-2 text-xs text-slate-300">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
           <span className="truncate font-medium">{authorityLabel}</span>
         </div>
       </div>
@@ -406,14 +385,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block">
+    <div className="saas-canvas flex min-h-screen">
+      <aside className="hidden w-64 shrink-0 border-r border-slate-800 bg-slate-950 lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:px-8">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger
                 className={buttonVariants({
@@ -428,96 +407,161 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 {sidebarContent}
               </SheetContent>
             </Sheet>
-            <div className="hidden items-center gap-2 sm:flex">
-              {tenantProfile && (
-                <Badge variant="secondary" className="font-medium">
-                  {tenantProfile.name}
-                </Badge>
-              )}
-              {isPlatformUser && (
-                <Badge className="bg-indigo-600 text-white hover:bg-indigo-600">
-                  Root Access
-                </Badge>
-              )}
-            </div>
+
+            {/* Organization Switcher & Property Filter in Topbar */}
+            {!isPlatformRoute && hasActiveOrgContext && (
+              <div className="hidden items-center gap-2 sm:flex">
+                {memberships.length > 0 ? (
+                  <Select
+                    value={selectedTenantId ?? undefined}
+                    onValueChange={(val) => {
+                      if (val) void selectTenant(val);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-48 bg-slate-50 text-xs font-medium">
+                      <SelectValue placeholder="Organization" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {memberships.map((m, idx) => (
+                        <SelectItem key={m.tenant_id} value={m.tenant_id}>
+                          {m.tenant_id === selectedTenantId &&
+                          tenantProfile?.name
+                            ? tenantProfile.name
+                            : `Organization #${idx + 1}`}
+                          {m.is_owner ? ' (Owner)' : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  tenantProfile && (
+                    <Badge variant="secondary" className="font-medium">
+                      {tenantProfile.name}
+                    </Badge>
+                  )
+                )}
+
+                {orgProperties.length > 0 && (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-2 py-0.5">
+                    <Home className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
+                    <Select
+                      value={selectedPropertyId}
+                      onValueChange={(val) => {
+                        if (val) setSelectedPropertyId(val);
+                      }}
+                    >
+                      <SelectTrigger className="h-7 w-48 border-0 bg-transparent px-1 text-xs font-semibold text-slate-900 shadow-none focus-visible:ring-0">
+                        <SelectValue placeholder="All PGs" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">
+                          All PGs (Organization)
+                        </SelectItem>
+                        {orgProperties.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isPlatformRoute && isPlatformUser && (
+              <Badge className="bg-[#2563EB] text-white hover:bg-[#2563EB]">
+                Root Platform Mode
+              </Badge>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
+            {isPlatformUser && !isPlatformRoute && !isRootViewingOrg && (
+              <Link
+                href="/platform/dashboard"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                Platform Console
+              </Link>
+            )}
             <NotificationBell />
             <DropdownMenu>
-            <DropdownMenuTrigger
-              className={buttonVariants({
-                variant: 'ghost',
-                className: 'flex items-center gap-2.5 px-2',
-              })}
-            >
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="bg-slate-900 text-xs text-white">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-              <div className="hidden text-left sm:block">
-                <p className="text-sm font-medium leading-none text-slate-900">
-                  {user?.full_name || 'User'}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {user?.email || user?.phone}
-                </p>
-              </div>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>
-                  <div className="flex flex-col space-y-0.5">
-                    <span className="text-sm font-medium">
-                      {user?.full_name || 'User'}
-                    </span>
-                    <span className="text-xs font-normal text-slate-500">
-                      {authorityLabel}
-                    </span>
-                  </div>
-                </DropdownMenuLabel>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => void logout()}
-                className="text-red-600 focus:text-red-600"
+              <DropdownMenuTrigger
+                className={buttonVariants({
+                  variant: 'ghost',
+                  className: 'flex items-center gap-2.5 px-2',
+                })}
               >
-                <LogOut className="mr-2 h-4 w-4" />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback className="bg-[#2563EB] text-xs text-white">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="hidden text-left sm:block">
+                  <p className="text-sm font-medium leading-none text-slate-900">
+                    {user?.full_name || 'User'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {user?.email || user?.phone}
+                  </p>
+                </div>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>
+                    <div className="flex flex-col space-y-0.5">
+                      <span className="text-sm font-medium">
+                        {user?.full_name || 'User'}
+                      </span>
+                      <span className="text-xs font-normal text-slate-500">
+                        {authorityLabel}
+                      </span>
+                    </div>
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => void logout()}
+                  className="text-rose-600 focus:text-rose-600"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
-        {isRootViewingOrg && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-2 text-xs text-indigo-950 lg:px-8">
+        {isRootViewingOrg && !isPlatformRoute && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-950 lg:px-8">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-indigo-600" />
+              <ShieldCheck className="h-4 w-4 text-[#2563EB]" />
               <span>
                 Viewing as Root Owner:{' '}
                 <strong className="font-semibold">
-                  {tenantProfile?.name ?? selectedTenantId}
+                  {tenantProfile?.name ?? 'Organization'}
                 </strong>
               </span>
             </div>
             <Button
               size="sm"
               variant="outline"
-              className="h-7 border-indigo-300 bg-white text-xs text-indigo-900 hover:bg-indigo-100"
+              className="h-7 border-blue-300 bg-white text-xs text-blue-900 hover:bg-blue-100"
               onClick={() => {
                 exitRootOrganization();
                 router.push('/platform/dashboard');
               }}
             >
               <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-              Back to Platform
+              Exit to Platform
             </Button>
           </div>
         )}
 
-        <main className="flex-1 p-4 lg:p-8">{children}</main>
+        <main key={pathname} className="animate-page-enter flex-1 p-4 lg:p-8">
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -527,7 +571,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
           <div className="text-sm text-slate-500">Loading workspace...</div>
         </div>
       }

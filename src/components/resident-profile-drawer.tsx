@@ -25,6 +25,19 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+interface ResidentStatusHistoryItem {
+  id?: string;
+  old_status?: string | null;
+  new_status?: string;
+  status?: string;
+  reason?: string | null;
+  created_at?: string;
+}
+
+interface ResidentDetailResponse extends ResidentItem {
+  status_history?: ResidentStatusHistoryItem[];
+}
+
 export function ResidentProfileDrawer({
   resident,
   onClose,
@@ -32,6 +45,7 @@ export function ResidentProfileDrawer({
   resident: ResidentItem | null;
   onClose: () => void;
 }) {
+  const [detail, setDetail] = useState<ResidentDetailResponse | null>(null);
   const [docs, setDocs] = useState<ResidentDocumentItem[]>([]);
   const [agreements, setAgreements] = useState<ResidentAgreementItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,7 +68,10 @@ export function ResidentProfileDrawer({
   const loadDetails = useCallback(async (residentId: string) => {
     setLoading(true);
     try {
-      const [docList, agList] = await Promise.all([
+      const [fullDetail, docList, agList] = await Promise.all([
+        apiRequest<ResidentDetailResponse>(`/residents/${residentId}`).catch(
+          () => null,
+        ),
         apiRequest<ResidentDocumentItem[]>(
           `/residents/${residentId}/documents`,
         ).catch(() => []),
@@ -62,6 +79,7 @@ export function ResidentProfileDrawer({
           `/residents/${residentId}/agreements`,
         ).catch(() => []),
       ]);
+      setDetail(fullDetail);
       setDocs(docList);
       setAgreements(agList);
     } finally {
@@ -179,23 +197,105 @@ export function ResidentProfileDrawer({
         {resident && (
           <div className="mt-4 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={resident.status} />
-              {resident.bed_number && (
+              <StatusBadge status={detail?.status ?? resident.status} />
+              {(detail?.bed_number || resident.bed_number) && (
                 <Badge variant="outline">
-                  Room {resident.room_number} • Bed {resident.bed_number}
+                  Room {detail?.room_number ?? resident.room_number} • Bed{' '}
+                  {detail?.bed_number ?? resident.bed_number}
                 </Badge>
               )}
             </div>
 
-            <Tabs defaultValue="kyc" className="space-y-4">
+            <Tabs defaultValue="profile" className="space-y-4">
               <TabsList className="w-full">
+                <TabsTrigger value="profile" className="flex-1">
+                  Profile &amp; History
+                </TabsTrigger>
                 <TabsTrigger value="kyc" className="flex-1">
-                  KYC Documents ({docs.length})
+                  KYC ({docs.length})
                 </TabsTrigger>
                 <TabsTrigger value="agreements" className="flex-1">
                   Agreements ({agreements.length})
                 </TabsTrigger>
               </TabsList>
+
+              <TabsContent value="profile" className="space-y-4">
+                {loading && !detail ? (
+                  <Skeleton className="h-32 w-full" />
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3.5 text-xs">
+                      <div>
+                        <p className="text-slate-500">Full Name</p>
+                        <p className="font-medium text-slate-900">
+                          {detail?.full_name ?? resident.full_name}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500">Phone</p>
+                        <p className="font-mono font-medium text-slate-900">
+                          {detail?.phone ?? resident.phone}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500">Email</p>
+                        <p className="font-medium text-slate-900">
+                          {detail?.email || resident.email || '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500">Occupation</p>
+                        <p className="font-medium text-slate-900">
+                          {detail?.occupation || resident.occupation || '—'}
+                        </p>
+                      </div>
+                      <div className="col-span-2">
+                        <p className="text-slate-500">Employer / College</p>
+                        <p className="font-medium text-slate-900">
+                          {detail?.employer_or_college ||
+                            resident.employer_or_college ||
+                            '—'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Status History
+                      </p>
+                      {(detail?.status_history ?? []).length === 0 ? (
+                        <p className="rounded-lg border border-dashed border-slate-200 py-5 text-center text-xs text-slate-500">
+                          No status changes recorded yet.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {(detail?.status_history ?? []).map((h, idx) => (
+                            <div
+                              key={h.id ?? idx}
+                              className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono font-semibold text-slate-800">
+                                  {h.old_status ? `${h.old_status} → ` : ''}
+                                  {h.new_status ?? h.status ?? 'UPDATED'}
+                                </span>
+                                <span className="text-slate-400">
+                                  {h.created_at
+                                    ? formatDateTime(h.created_at)
+                                    : ''}
+                                </span>
+                              </div>
+                              {h.reason && (
+                                <p className="mt-1 text-slate-600">{h.reason}</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </TabsContent>
 
               <TabsContent value="kyc" className="space-y-4">
                 <form

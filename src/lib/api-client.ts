@@ -207,11 +207,24 @@ export async function apiRequest<T>(
   }
 
   if (!res.ok || !parsed.success) {
+    const status = parsed?.statusCode ?? res.status;
     const msg =
       Array.isArray(parsed?.message)
         ? parsed.message.join(', ')
         : parsed?.message || res.statusText || 'Request failed';
-    throw new ApiError(parsed?.statusCode ?? res.status, msg, parsed?.errors);
+    if (status === 403 && typeof window !== 'undefined') {
+      const match = /Module\s+['"]?([a-zA-Z0-9_]+)['"]?\s+is\s+disabled/i.exec(
+        msg,
+      );
+      if (match) {
+        window.dispatchEvent(
+          new CustomEvent('staysphere:module-disabled', {
+            detail: { moduleKey: match[1], message: msg },
+          }),
+        );
+      }
+    }
+    throw new ApiError(status, msg, parsed?.errors);
   }
 
   return parsed.data as T;

@@ -4,11 +4,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   BedDouble,
+  Eye,
   FileText,
   Loader2,
   LogOut,
+  Pencil,
   Plus,
   RefreshCw,
+  Search,
+  Trash2,
   UserCog,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
@@ -65,12 +69,25 @@ const RESIDENT_STATUSES: ResidentStatus[] = [
 ];
 
 function ResidentsContent() {
-  const { selectedTenantId } = useAuth();
+  const { selectedTenantId, selectedPropertyId, setSelectedPropertyId } =
+    useAuth();
   const { options } = useMetadata();
   const [residents, setResidents] = useState<ResidentItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [profileTarget, setProfileTarget] = useState<ResidentItem | null>(null);
+
+  // Edit Resident modal
+  const [editTarget, setEditTarget] = useState<ResidentItem | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editOcc, setEditOcc] = useState('');
+  const [editEmp, setEditEmp] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
-  const [propertyFilter, setPropertyFilter] = useState<string>('ALL');
+  const propertyFilter = selectedPropertyId;
+  const setPropertyFilter = setSelectedPropertyId;
   const [loading, setLoading] = useState(true);
 
   // Onboard modal
@@ -117,10 +134,11 @@ function ResidentsContent() {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const qs =
-        propertyFilter !== 'ALL'
-          ? `?propertyId=${encodeURIComponent(propertyFilter)}`
-          : '';
+      const params = new URLSearchParams();
+      if (propertyFilter !== 'ALL') params.set('propertyId', propertyFilter);
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (statusFilter !== 'ALL') params.set('status', statusFilter);
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const [props, resList] = await Promise.all([
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
         apiRequest<ResidentItem[]>(`/residents${qs}`),
@@ -132,7 +150,7 @@ function ResidentsContent() {
     } finally {
       setLoading(false);
     }
-  }, [selectedTenantId, propertyFilter]);
+  }, [selectedTenantId, propertyFilter, searchQuery, statusFilter]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -278,6 +296,51 @@ function ResidentsContent() {
     }
   }
 
+  async function handleEditResident(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget || !editName.trim() || !editPhone.trim()) return;
+    setSavingEdit(true);
+    try {
+      await apiRequest(`/residents/${editTarget.id}`, {
+        method: 'PATCH',
+        body: {
+          fullName: editName.trim(),
+          phone: editPhone.trim(),
+          email: editEmail.trim() || undefined,
+          occupation: editOcc.trim() || undefined,
+          employerOrCollege: editEmp.trim() || undefined,
+        },
+      });
+      toast.success(`Resident "${editName}" updated`);
+      setEditTarget(null);
+      await loadData();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to update resident'));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  const [deleteTarget, setDeleteTarget] = useState<ResidentItem | null>(null);
+  const [deletingResident, setDeletingResident] = useState(false);
+
+  async function handleDeleteResident() {
+    if (!deleteTarget) return;
+    setDeletingResident(true);
+    try {
+      await apiRequest(`/residents/${deleteTarget.id}`, {
+        method: 'DELETE',
+      });
+      toast.success(`Resident "${deleteTarget.full_name}" archived`);
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to archive resident'));
+    } finally {
+      setDeletingResident(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -285,6 +348,36 @@ function ResidentsContent() {
         description="Onboard residents, manage lifecycle statuses, allocate beds, and process checkouts."
         actions={
           <>
+            <div className="relative w-52">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <Input
+                placeholder="Search residents..."
+                className="h-9 bg-white pl-8 text-xs"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => {
+                if (v) setStatusFilter(v);
+              }}
+            >
+              <SelectTrigger className="w-40 bg-white">
+                <SelectValue placeholder="All Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Status</SelectItem>
+                {(options.residentStatuses.length > 0
+                  ? options.residentStatuses
+                  : RESIDENT_STATUSES
+                ).map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Select
               value={propertyFilter}
               onValueChange={(v) => {
@@ -395,6 +488,40 @@ function ResidentsContent() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="View Resident Details"
+                          onClick={() => setProfileTarget(r)}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Edit Resident"
+                          onClick={() => {
+                            setEditTarget(r);
+                            setEditName(r.full_name);
+                            setEditPhone(r.phone);
+                            setEditEmail(r.email ?? '');
+                            setEditOcc(r.occupation ?? '');
+                            setEditEmp(r.employer_or_college ?? '');
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 text-rose-600 hover:text-rose-700"
+                          title="Archive Resident"
+                          onClick={() => setDeleteTarget(r)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -789,6 +916,126 @@ function ResidentsContent() {
         resident={profileTarget}
         onClose={() => setProfileTarget(null)}
       />
+
+      {/* Edit Resident Dialog */}
+      <Dialog
+        open={Boolean(editTarget)}
+        onOpenChange={(o) => {
+          if (!o) setEditTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Resident</DialogTitle>
+            <DialogDescription>{editTarget?.full_name}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleEditResident} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="erN">Full Name</Label>
+                <Input
+                  id="erN"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="erP">Phone</Label>
+                <Input
+                  id="erP"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="erE">Email</Label>
+                <Input
+                  id="erE"
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="erO">Occupation</Label>
+                <Input
+                  id="erO"
+                  value={editOcc}
+                  onChange={(e) => setEditOcc(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="erEmp">Employer / College</Label>
+              <Input
+                id="erEmp"
+                value={editEmp}
+                onChange={(e) => setEditEmp(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingEdit}>
+                {savingEdit && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Archive Resident Confirm Dialog */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => {
+          if (!o) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Archive Resident?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to archive{' '}
+              <span className="font-semibold text-slate-900">
+                {deleteTarget?.full_name}
+              </span>
+              ?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingResident}
+              onClick={() => void handleDeleteResident()}
+            >
+              {deletingResident && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Archive
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

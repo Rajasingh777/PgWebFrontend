@@ -373,8 +373,9 @@ export default function PlatformSubscriptionsPage() {
                   <span className="font-mono font-semibold">
                     {inv.invoice_no}
                   </span>
-                  <span className="ml-2 font-mono text-slate-500">
-                    ID: {inv.id}
+                  <span className="ml-2 text-slate-500">
+                    {subs.find((s) => s.tenant_id === inv.tenant_id)
+                      ?.tenant_name ?? 'Organization'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">

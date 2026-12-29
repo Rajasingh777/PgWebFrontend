@@ -19,8 +19,10 @@ const STATUS_STYLES: Record<string, string> = {
   CONFIRMED: 'bg-blue-50 text-blue-700 border-blue-200',
   CREATED: 'bg-slate-100 text-slate-700 border-slate-200',
   PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
+  INVITED: 'bg-amber-50 text-amber-700 border-amber-200',
   NOTICE: 'bg-amber-50 text-amber-700 border-amber-200',
   SUSPENDED: 'bg-rose-50 text-rose-700 border-rose-200',
+  REVOKED: 'bg-rose-50 text-rose-700 border-rose-200',
   CANCELLED: 'bg-rose-50 text-rose-700 border-rose-200',
   REJECTED: 'bg-rose-50 text-rose-700 border-rose-200',
   DISABLED: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -84,4 +86,15 @@ export function formatDateTime(value: string | null | undefined): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
+}
+
+export function formatCurrency(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const num = Number(value);
+  if (Number.isNaN(num)) return String(value);
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(num);
 }

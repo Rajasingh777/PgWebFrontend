@@ -42,7 +42,7 @@ function DepositsContent() {
   const [amount, setAmount] = useState('');
   const [requiredAmount, setRequiredAmount] = useState('');
   const [note, setNote] = useState('');
-  const [idemKey, setIdemKey] = useState(() => `idem-dep-${Date.now()}`);
+  const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
   const [submitting, setSubmitting] = useState(false);
 
   const loadDeposit = useCallback(async (resId: string) => {
@@ -108,7 +108,7 @@ function DepositsContent() {
       toast.success(`Deposit ${txnType} transaction recorded`);
       setAmount('');
       setNote('');
-      setIdemKey(`idem-dep-${Date.now()}`);
+      setIdemKey(crypto.randomUUID());
       await loadDeposit(selectedResidentId);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to record deposit transaction'));
@@ -232,30 +232,18 @@ function DepositsContent() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="depReq">
-                    Required Amount (first collect)
-                  </Label>
-                  <Input
-                    id="depReq"
-                    type="number"
-                    min={0}
-                    placeholder="10000"
-                    value={requiredAmount}
-                    onChange={(e) => setRequiredAmount(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="depIdem">Idempotency Key</Label>
-                  <Input
-                    id="depIdem"
-                    className="font-mono text-xs"
-                    value={idemKey}
-                    onChange={(e) => setIdemKey(e.target.value)}
-                    required
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="depReq">
+                  Required Amount (first collect)
+                </Label>
+                <Input
+                  id="depReq"
+                  type="number"
+                  min={0}
+                  placeholder="10000"
+                  value={requiredAmount}
+                  onChange={(e) => setRequiredAmount(e.target.value)}
+                />
               </div>
 
               <div className="space-y-1.5">

@@ -37,9 +37,11 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 
 function DashboardContent() {
-  const { selectedTenantId } = useAuth();
+  const { selectedTenantId, selectedPropertyId, setSelectedPropertyId } =
+    useAuth();
   const [properties, setProperties] = useState<PropertyItem[]>([]);
-  const [propertyFilter, setPropertyFilter] = useState<string>('ALL');
+  const propertyFilter = selectedPropertyId;
+  const setPropertyFilter = setSelectedPropertyId;
   const [overview, setOverview] = useState<ReportsOverview | null>(null);
   const [loading, setLoading] = useState(true);
 

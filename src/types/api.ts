@@ -418,6 +418,7 @@ export interface BookingItem {
   status: string;
   created_at: string;
   resident_name?: string;
+  room_number?: string | null;
   bed_number?: string;
 }
 
@@ -438,6 +439,22 @@ export interface AllocateBedPayload {
   endDate?: string;
   status: 'HELD' | 'ACTIVE';
   holdExpiresAt?: string;
+}
+
+export interface AllocationItem {
+  id: string;
+  property_id: string;
+  resident_id: string;
+  bed_id: string;
+  booking_id?: string | null;
+  room_number?: string | null;
+  bed_number?: string | null;
+  resident_name?: string | null;
+  resident_phone?: string | null;
+  start_date: string;
+  end_date: string | null;
+  status: string;
+  created_at?: string;
 }
 
 export interface CheckoutSummaryResponse {
@@ -481,6 +498,8 @@ export interface InvoiceItem {
   billing_scope: 'RESIDENT' | 'ROOM';
   resident_id: string | null;
   room_id: string | null;
+  resident_name?: string | null;
+  room_number?: string | null;
   invoice_no: string;
   billing_key: string | null;
   issue_date: string;
@@ -511,8 +530,12 @@ export interface PaymentResponse {
   id: string;
   property_id: string;
   resident_id: string;
+  resident_name?: string | null;
+  resident_phone?: string | null;
   amount: string | number;
   method: PaymentMethod;
+  gateway?: string | null;
+  gateway_payment_id?: string | null;
   status: string;
   idempotency_key: string;
   paid_at: string;
@@ -581,6 +604,8 @@ export interface ComplaintItem {
   property_id: string;
   resident_id: string | null;
   room_id: string | null;
+  resident_name?: string | null;
+  room_number?: string | null;
   category: string;
   title: string;
   description: string | null;
@@ -601,9 +626,11 @@ export interface GatePassItem {
   id: string;
   property_id: string;
   resident_id: string;
+  resident_name?: string;
   reason: string;
   exit_at: string;
   expected_return_at: string;
+  returned_at?: string | null;
   status: GatePassStatus;
 }
 
@@ -628,6 +655,11 @@ export interface StaffEmployeeItem {
   full_name: string;
   phone: string | null;
   monthly_salary: string | number | null;
+  designation_id?: string | null;
+  designation_name?: string | null;
+  membership_id?: string | null;
+  joined_on?: string | null;
+  status?: string;
 }
 
 // Metadata & New Modules (90-endpoint release)
@@ -759,9 +791,67 @@ export interface UtilityMeterItem {
   id: string;
   property_id: string;
   room_id: string | null;
+  room_number?: string | null;
   meter_type: string;
   meter_number: string;
   installed_on: string;
+}
+
+export interface UtilityRateItem {
+  id: string;
+  property_id: string;
+  effective_month: string;
+  rate_per_unit: string | number;
+  created_at?: string;
+}
+
+export interface UtilityMeterReadingItem {
+  id: string;
+  property_id: string;
+  meter_id: string;
+  meter_number?: string;
+  room_id?: string | null;
+  billing_month: string;
+  previous_reading: string | number;
+  current_reading: string | number;
+  units_consumed?: string | number;
+  created_at?: string;
+}
+
+export interface ElectricityBillItem {
+  id: string;
+  property_id: string;
+  room_id: string | null;
+  room_number?: string | null;
+  reading_id?: string | null;
+  split_mode: string;
+  units_snapshot: string | number;
+  rate_snapshot: string | number;
+  total_amount: string | number;
+  due_date?: string | null;
+  created_at: string;
+}
+
+export interface TenantAuditLog {
+  id: string;
+  tenant_id?: string;
+  property_id: string | null;
+  actor_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id?: string | null;
+  old_values?: unknown;
+  new_values?: unknown;
+  created_at: string;
+}
+
+export interface StaffAttendanceItem {
+  id: string;
+  employee_id: string;
+  employee_code?: string;
+  full_name?: string;
+  work_date: string;
+  status: AttendanceStatus;
 }
 
 export interface MessMenuItem {
@@ -778,9 +868,11 @@ export interface VisitorLogItem {
   resident_id: string;
   visitor_name?: string;
   name?: string;
+  visitor_phone?: string | null;
   phone?: string | null;
   purpose: string | null;
   entry_at: string;
+  exit_at?: string | null;
   resident_name?: string;
 }
 
@@ -809,6 +901,8 @@ export interface ApprovalRequestItem {
   entity_id: string;
   status: string;
   requested_by?: string;
+  requested_by_name?: string | null;
+  min_amount?: string | number | null;
   decided_by?: string | null;
   created_at: string;
 }
@@ -833,4 +927,32 @@ export interface PlatformRoleItem {
   id: string;
   name: string;
   permissions: string[];
+}
+
+export type TenantModuleKey =
+  | 'dashboard'
+  | 'properties'
+  | 'residents'
+  | 'finance'
+  | 'expenses'
+  | 'complaints'
+  | 'gatePass'
+  | 'visitors'
+  | 'assets'
+  | 'utilities'
+  | 'mess'
+  | 'laundry'
+  | 'housekeeping'
+  | 'staff'
+  | 'approvals'
+  | 'reports';
+
+export type TenantModulesMap = Record<string, boolean>;
+
+export interface TenantContextResponse {
+  tenant: TenantProfile | null;
+  isOwner: boolean;
+  permissions: string[];
+  enabledModules: TenantModulesMap;
+  properties: PropertyItem[];
 }

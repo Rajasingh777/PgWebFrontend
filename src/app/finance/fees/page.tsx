@@ -42,7 +42,7 @@ const FREQUENCIES: FeeFrequency[] = [
 ];
 
 function FeesContent() {
-  const { selectedTenantId } = useAuth();
+  const { selectedTenantId, selectedPropertyId } = useAuth();
   const { options } = useMetadata();
   const [feeTypes, setFeeTypes] = useState<FeeTypeItem[]>([]);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
@@ -66,22 +66,30 @@ function FeesContent() {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
+      const qs =
+        selectedPropertyId !== 'ALL'
+          ? `?propertyId=${encodeURIComponent(selectedPropertyId)}`
+          : '';
       const [fts, props, plans] = await Promise.all([
         apiRequest<FeeTypeItem[]>('/finance/fee-types'),
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
-        apiRequest<FeePlanItem[]>('/finance/fee-plans').catch(() => []),
+        apiRequest<FeePlanItem[]>(`/finance/fee-plans${qs}`).catch(() => []),
       ]);
       setFeeTypes(fts);
       setProperties(props);
       setCreatedPlans(plans);
-      if (props.length > 0 && !fpPropId) setFpPropId(props[0].id);
+      if (selectedPropertyId !== 'ALL') {
+        setFpPropId(selectedPropertyId);
+      } else if (props.length > 0 && !fpPropId) {
+        setFpPropId(props[0].id);
+      }
       if (fts.length > 0 && !fpTypeId) setFpTypeId(fts[0].id);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to load fee types'));
     } finally {
       setLoading(false);
     }
-  }, [selectedTenantId, fpPropId, fpTypeId]);
+  }, [selectedTenantId, selectedPropertyId, fpPropId, fpTypeId]);
 
   useEffect(() => {
     const id = setTimeout(() => {

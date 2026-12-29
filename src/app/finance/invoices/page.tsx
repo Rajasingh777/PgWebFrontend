@@ -2,7 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { FileMinus, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  FileMinus,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { useMetadata } from '@/contexts/metadata-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
@@ -47,14 +55,19 @@ import {
 } from '@/components/ui/table';
 
 function InvoicesContent() {
-  const { selectedTenantId } = useAuth();
+  const { selectedTenantId, selectedPropertyId, setSelectedPropertyId } =
+    useAuth();
   const { options } = useMetadata();
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [feeTypes, setFeeTypes] = useState<FeeTypeItem[]>([]);
   const [residents, setResidents] = useState<ResidentItem[]>([]);
   const [rooms, setRooms] = useState<RoomItem[]>([]);
-  const [propertyFilter, setPropertyFilter] = useState<string>('ALL');
+  const propertyFilter = selectedPropertyId;
+  const setPropertyFilter = setSelectedPropertyId;
+  const [scopeFilter, setScopeFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Create invoice modal
@@ -82,6 +95,14 @@ function InvoicesContent() {
   const [cnReason, setCnReason] = useState('');
   const [issuingCn, setIssuingCn] = useState(false);
 
+  // Record Payment modal from invoice row
+  const [payTarget, setPayTarget] = useState<InvoiceItem | null>(null);
+  const [payResId, setPayResId] = useState('');
+  const [payAmt, setPayAmt] = useState('');
+  const [payMethod, setPayMethod] = useState('UPI');
+  const [payIdemKey, setPayIdemKey] = useState(() => `idem-pay-${Date.now()}`);
+  const [recordingPay, setRecordingPay] = useState(false);
+
   const loadRooms = useCallback(async (propertyId: string) => {
     if (!propertyId) {
       setRooms([]);
@@ -102,10 +123,12 @@ function InvoicesContent() {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const qs =
-        propertyFilter !== 'ALL'
-          ? `?propertyId=${encodeURIComponent(propertyFilter)}`
-          : '';
+      const params = new URLSearchParams();
+      if (propertyFilter !== 'ALL') params.set('propertyId', propertyFilter);
+      if (scopeFilter !== 'ALL') params.set('billingScope', scopeFilter);
+      if (statusFilter !== 'ALL') params.set('status', statusFilter);
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const [props, fts, resList, invs] = await Promise.all([
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
         apiRequest<FeeTypeItem[]>('/finance/fee-types').catch(() => []),
@@ -121,7 +144,7 @@ function InvoicesContent() {
     } finally {
       setLoading(false);
     }
-  }, [selectedTenantId, propertyFilter]);
+  }, [selectedTenantId, propertyFilter, scopeFilter, statusFilter, searchQuery]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -221,6 +244,33 @@ function InvoicesContent() {
     }
   }
 
+  async function handleRecordInvoicePayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!payTarget || !payResId || !payAmt) return;
+    setRecordingPay(true);
+    try {
+      await apiRequest('/finance/payments', {
+        method: 'POST',
+        body: {
+          propertyId: payTarget.property_id,
+          residentId: payResId,
+          amount: Number(payAmt),
+          method: payMethod,
+          idempotencyKey: payIdemKey.trim(),
+          invoiceId: payTarget.id,
+        },
+      });
+      toast.success(`Payment ₹${payAmt} recorded for ${payTarget.invoice_no}`);
+      setPayTarget(null);
+      setPayIdemKey(`idem-pay-${Date.now()}`);
+      await loadData();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to record payment'));
+    } finally {
+      setRecordingPay(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -234,7 +284,7 @@ function InvoicesContent() {
                 if (v) setPropertyFilter(v);
               }}
             >
-              <SelectTrigger className="w-48 bg-white">
+              <SelectTrigger className="w-44 bg-white">
                 <SelectValue placeholder="Filter property" />
               </SelectTrigger>
               <SelectContent>
@@ -265,13 +315,67 @@ function InvoicesContent() {
         }
       />
 
+      {/* Server-side Filter Bar */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-60">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search invoice no..."
+            className="bg-white pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <Select
+          value={scopeFilter}
+          onValueChange={(v) => {
+            if (v) setScopeFilter(v);
+          }}
+        >
+          <SelectTrigger className="w-40 bg-white">
+            <SelectValue placeholder="All Scopes" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Scopes</SelectItem>
+            {(options.billingScopes.length > 0
+              ? options.billingScopes
+              : [
+                  { value: 'RESIDENT', label: 'Resident-wise' },
+                  { value: 'ROOM', label: 'Room-wise' },
+                ]
+            ).map((b) => (
+              <SelectItem key={b.value} value={b.value}>
+                {b.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={statusFilter}
+          onValueChange={(v) => {
+            if (v) setStatusFilter(v);
+          }}
+        >
+          <SelectTrigger className="w-40 bg-white">
+            <SelectValue placeholder="All Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Status</SelectItem>
+            <SelectItem value="ISSUED">ISSUED</SelectItem>
+            <SelectItem value="PAID">PAID</SelectItem>
+            <SelectItem value="PARTIALLY_PAID">PARTIALLY_PAID</SelectItem>
+            <SelectItem value="VOID">VOID</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       <Card>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Invoice No</TableHead>
-                <TableHead>Scope</TableHead>
+                <TableHead>Scope &amp; Target</TableHead>
                 <TableHead>Issue / Due</TableHead>
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead className="text-right">Outstanding</TableHead>
@@ -298,13 +402,35 @@ function InvoicesContent() {
                   </TableCell>
                 </TableRow>
               ) : (
-                invoices.map((inv) => (
+                invoices.map((inv) => {
+                  const resName =
+                    inv.resident_name ??
+                    (inv.resident_id
+                      ? residents.find((r) => r.id === inv.resident_id)
+                          ?.full_name
+                      : null);
+                  const rmNum =
+                    inv.room_number ??
+                    (inv.room_id
+                      ? rooms.find((rm) => rm.id === inv.room_id)?.room_number
+                      : null);
+                  const propName = properties.find(
+                    (p) => p.id === inv.property_id,
+                  )?.name;
+                  const targetLabel =
+                    resName ?? (rmNum ? `Room ${rmNum}` : propName) ?? '—';
+                  return (
                   <TableRow key={inv.id}>
                     <TableCell className="font-mono text-xs font-semibold">
                       {inv.invoice_no}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{inv.billing_scope}</Badge>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="secondary">{inv.billing_scope}</Badge>
+                        <span className="text-xs font-medium text-slate-700">
+                          {targetLabel}
+                        </span>
+                      </div>
                     </TableCell>
                     <TableCell className="text-xs text-slate-600">
                       {inv.issue_date?.slice(0, 10)} →{' '}
@@ -320,22 +446,42 @@ function InvoicesContent() {
                       <StatusBadge status={inv.status} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setCnTarget(inv);
-                          setCnNo(`CN-${Date.now().toString().slice(-5)}`);
-                          setCnAmount('500');
-                          setCnReason('');
-                        }}
-                      >
-                        <FileMinus className="mr-1 h-3.5 w-3.5" />
-                        Credit Note
-                      </Button>
+                      <div className="flex justify-end gap-1.5">
+                        {Number(inv.outstanding) > 0 && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setPayTarget(inv);
+                              setPayResId(
+                                inv.resident_id ?? residents[0]?.id ?? '',
+                              );
+                              setPayAmt(String(inv.outstanding));
+                              setPayIdemKey(`idem-pay-${Date.now()}`);
+                            }}
+                          >
+                            <Wallet className="mr-1 h-3.5 w-3.5 text-emerald-600" />
+                            Pay
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setCnTarget(inv);
+                            setCnNo(`CN-${Date.now().toString().slice(-5)}`);
+                            setCnAmount('500');
+                            setCnReason('');
+                          }}
+                        >
+                          <FileMinus className="mr-1 h-3.5 w-3.5" />
+                          Credit Note
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               )}
             </TableBody>
           </Table>
@@ -663,6 +809,95 @@ function InvoicesContent() {
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
                 Issue Credit Note
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {/* Record Payment Dialog */}
+      <Dialog
+        open={Boolean(payTarget)}
+        onOpenChange={(o) => {
+          if (!o) setPayTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Record Payment</DialogTitle>
+            <DialogDescription>
+              Invoice {payTarget?.invoice_no} (Due: ₹{payTarget?.outstanding})
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleRecordInvoicePayment} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Resident</Label>
+              <Select
+                value={payResId}
+                onValueChange={(v) => {
+                  if (v) setPayResId(v);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select resident" />
+                </SelectTrigger>
+                <SelectContent>
+                  {residents.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="ipAmt">Amount (₹)</Label>
+                <Input
+                  id="ipAmt"
+                  type="number"
+                  min={1}
+                  value={payAmt}
+                  onChange={(e) => setPayAmt(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Method</Label>
+                <Select
+                  value={payMethod}
+                  onValueChange={(v) => {
+                    if (v) setPayMethod(v);
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(options.paymentMethods.length > 0
+                      ? options.paymentMethods
+                      : ['UPI', 'CASH', 'BANK', 'GATEWAY', 'CHEQUE']
+                    ).map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPayTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={recordingPay}>
+                {recordingPay && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                Record Payment
               </Button>
             </DialogFooter>
           </form>

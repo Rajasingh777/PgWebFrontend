@@ -8,6 +8,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Tag,
   X,
 } from 'lucide-react';
@@ -51,12 +52,16 @@ import {
 } from '@/components/ui/table';
 
 function ExpensesContent() {
-  const { selectedTenantId, user } = useAuth();
+  const { selectedTenantId, selectedPropertyId, setSelectedPropertyId, user } =
+    useAuth();
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [vendors, setVendors] = useState<VendorItem[]>([]);
   const [categories, setCategories] = useState<ExpenseCategoryItem[]>([]);
-  const [propertyFilter, setPropertyFilter] = useState<string>('ALL');
+  const propertyFilter = selectedPropertyId;
+  const setPropertyFilter = setSelectedPropertyId;
+  const [approvalFilter, setApprovalFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Create category dialog
@@ -83,17 +88,19 @@ function ExpensesContent() {
     new Date().toISOString().slice(0, 10),
   );
   const [vpRef, setVpRef] = useState('');
-  const [vpIdemKey, setVpIdemKey] = useState(() => `idem-vp-${Date.now()}`);
+  const [vpIdemKey, setVpIdemKey] = useState(() => crypto.randomUUID());
   const [savingVp, setSavingVp] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const qs =
-        propertyFilter !== 'ALL'
-          ? `?propertyId=${encodeURIComponent(propertyFilter)}`
-          : '';
+      const params = new URLSearchParams();
+      if (propertyFilter !== 'ALL') params.set('propertyId', propertyFilter);
+      if (approvalFilter !== 'ALL')
+        params.set('approvalStatus', approvalFilter);
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const [props, vends, cats, exps] = await Promise.all([
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
         apiRequest<VendorItem[]>('/expenses/vendors').catch(() => []),
@@ -111,7 +118,7 @@ function ExpensesContent() {
     } finally {
       setLoading(false);
     }
-  }, [selectedTenantId, propertyFilter]);
+  }, [selectedTenantId, propertyFilter, approvalFilter, searchQuery]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -214,7 +221,7 @@ function ExpensesContent() {
       });
       toast.success('Vendor payment recorded');
       setVpTarget(null);
-      setVpIdemKey(`idem-vp-${Date.now()}`);
+      setVpIdemKey(crypto.randomUUID());
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to record vendor payment'));
     } finally {
@@ -286,6 +293,35 @@ function ExpensesContent() {
         }
       />
 
+      {/* Server-side Filter Bar */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-64">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search description, category..."
+            className="bg-white pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <Select
+          value={approvalFilter}
+          onValueChange={(v) => {
+            if (v) setApprovalFilter(v);
+          }}
+        >
+          <SelectTrigger className="w-40 bg-white">
+            <SelectValue placeholder="Approval Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Approvals</SelectItem>
+            <SelectItem value="PENDING">PENDING</SelectItem>
+            <SelectItem value="APPROVED">APPROVED</SelectItem>
+            <SelectItem value="REJECTED">REJECTED</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -327,7 +363,10 @@ function ExpensesContent() {
                         {exp.expense_date?.slice(0, 10)}
                       </TableCell>
                       <TableCell className="font-medium">
-                        {exp.category_name ?? exp.category_id.slice(0, 8)}
+                        {exp.category_name ??
+                          categories.find((c) => c.id === exp.category_id)
+                            ?.name ??
+                          'Category'}
                       </TableCell>
                       <TableCell className="text-xs text-slate-600">
                         {exp.vendor_name ?? '—'}
@@ -385,7 +424,7 @@ function ExpensesContent() {
                                 setVpTarget(exp);
                                 setVpAmount(String(exp.amount));
                                 setVpRef('');
-                                setVpIdemKey(`idem-vp-${Date.now()}`);
+                                setVpIdemKey(crypto.randomUUID());
                               }}
                             >
                               <CreditCard className="mr-1 h-3.5 w-3.5" />
@@ -614,16 +653,6 @@ function ExpensesContent() {
                 placeholder="UPI-REF-9911"
                 value={vpRef}
                 onChange={(e) => setVpRef(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="vpIdem">Idempotency Key</Label>
-              <Input
-                id="vpIdem"
-                className="font-mono text-xs"
-                value={vpIdemKey}
-                onChange={(e) => setVpIdemKey(e.target.value)}
-                required
               />
             </div>
             <DialogFooter>

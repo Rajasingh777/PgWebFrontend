@@ -38,10 +38,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 
 function AnnouncementsContent() {
-  const { selectedTenantId } = useAuth();
+  const { selectedTenantId, selectedPropertyId, setSelectedPropertyId } =
+    useAuth();
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
-  const [propertyFilter, setPropertyFilter] = useState<string>('ALL');
+  const propertyFilter = selectedPropertyId;
+  const setPropertyFilter = setSelectedPropertyId;
   const [loading, setLoading] = useState(true);
 
   const [createOpen, setCreateOpen] = useState(false);

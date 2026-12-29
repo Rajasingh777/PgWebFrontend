@@ -14,7 +14,13 @@ import type {
   ResidentItem,
 } from '@/types/api';
 import { OrgShell } from '@/components/org-shell';
-import { PageHeader } from '@/components/shared-ui';
+import {
+  formatCurrency,
+  formatDateTime,
+  PageHeader,
+  StatusBadge,
+} from '@/components/shared-ui';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -32,16 +38,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const METHODS: PaymentMethod[] = ['UPI', 'CASH', 'BANK', 'GATEWAY', 'CHEQUE'];
 
 function PaymentsContent() {
-  const { selectedTenantId } = useAuth();
+  const { selectedTenantId, selectedPropertyId } = useAuth();
   const { options } = useMetadata();
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [residents, setResidents] = useState<ResidentItem[]>([]);
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
+  const [payments, setPayments] = useState<PaymentResponse[]>([]);
+  const [activeTab, setActiveTab] = useState<'history' | 'payment' | 'refund'>(
+    'history',
+  );
   const [loading, setLoading] = useState(true);
 
   // Payment form
@@ -50,7 +69,7 @@ function PaymentsContent() {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<PaymentMethod>('UPI');
   const [payInvoiceId, setPayInvoiceId] = useState('NONE');
-  const [payIdemKey, setPayIdemKey] = useState(() => `idem-pay-${Date.now()}`);
+  const [payIdemKey, setPayIdemKey] = useState(() => crypto.randomUUID());
   const [recordingPay, setRecordingPay] = useState(false);
   const [lastPayment, setLastPayment] = useState<PaymentResponse | null>(null);
 
@@ -58,29 +77,39 @@ function PaymentsContent() {
   const [refPaymentId, setRefPaymentId] = useState('');
   const [refAmount, setRefAmount] = useState('');
   const [refReason, setRefReason] = useState('');
-  const [refIdemKey, setRefIdemKey] = useState(() => `idem-ref-${Date.now()}`);
+  const [refIdemKey, setRefIdemKey] = useState(() => crypto.randomUUID());
   const [recordingRef, setRecordingRef] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!selectedTenantId) return;
     setLoading(true);
     try {
-      const [props, resList, invs] = await Promise.all([
+      const qs =
+        selectedPropertyId !== 'ALL'
+          ? `?propertyId=${encodeURIComponent(selectedPropertyId)}`
+          : '';
+      const [props, resList, invs, payList] = await Promise.all([
         apiRequest<PropertyItem[]>('/properties').catch(() => []),
-        apiRequest<ResidentItem[]>('/residents').catch(() => []),
-        apiRequest<InvoiceItem[]>('/finance/invoices').catch(() => []),
+        apiRequest<ResidentItem[]>(`/residents${qs}`).catch(() => []),
+        apiRequest<InvoiceItem[]>(`/finance/invoices${qs}`).catch(() => []),
+        apiRequest<PaymentResponse[]>(`/finance/payments${qs}`).catch(() => []),
       ]);
       setProperties(props);
       setResidents(resList);
       setInvoices(invs);
-      if (props.length > 0 && !payPropId) setPayPropId(props[0].id);
+      setPayments(payList);
+      if (selectedPropertyId !== 'ALL') {
+        setPayPropId(selectedPropertyId);
+      } else if (props.length > 0 && !payPropId) {
+        setPayPropId(props[0].id);
+      }
       if (resList.length > 0 && !payResidentId) setPayResidentId(resList[0].id);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to load payment references'));
     } finally {
       setLoading(false);
     }
-  }, [selectedTenantId, payPropId, payResidentId]);
+  }, [selectedTenantId, selectedPropertyId, payPropId, payResidentId]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -110,8 +139,8 @@ function PaymentsContent() {
       });
       setLastPayment(res);
       setRefPaymentId(res.id);
-      toast.success(`Payment ₹${res.amount} recorded (${res.id.slice(0, 8)})`);
-      setPayIdemKey(`idem-pay-${Date.now()}`);
+      toast.success(`Payment ₹${res.amount} recorded via ${res.method}`);
+      setPayIdemKey(crypto.randomUUID());
       setPayAmount('');
       await loadData();
     } catch (err) {
@@ -141,7 +170,7 @@ function PaymentsContent() {
       toast.success('Refund issued successfully');
       setRefAmount('');
       setRefReason('');
-      setRefIdemKey(`idem-ref-${Date.now()}`);
+      setRefIdemKey(crypto.randomUUID());
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to issue refund'));
     } finally {
@@ -169,13 +198,108 @@ function PaymentsContent() {
         }
       />
 
-      <Tabs defaultValue="payment" className="max-w-2xl space-y-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) =>
+          setActiveTab(v as 'history' | 'payment' | 'refund')
+        }
+        className="space-y-4"
+      >
         <TabsList>
+          <TabsTrigger value="history">
+            Payments History ({payments.length})
+          </TabsTrigger>
           <TabsTrigger value="payment">Record Payment</TabsTrigger>
           <TabsTrigger value="refund">Issue Refund</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="payment">
+        <TabsContent value="history">
+          <Card className="overflow-hidden border-slate-200 bg-white shadow-xs">
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50/70">
+                    <TableHead>Resident</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Method</TableHead>
+                    <TableHead>Gateway</TableHead>
+                    <TableHead>Gateway Ref</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Paid At</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    Array.from({ length: 4 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell colSpan={8}>
+                          <Skeleton className="h-8 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : payments.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={8}
+                        className="py-10 text-center text-sm text-slate-500"
+                      >
+                        No payments recorded yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    payments.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell>
+                          <div className="font-medium text-slate-900">
+                            {p.resident_name || 'Resident'}
+                          </div>
+                          {p.resident_phone && (
+                            <div className="font-mono text-xs text-slate-500">
+                              {p.resident_phone}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-sm font-semibold text-slate-900">
+                          {formatCurrency(p.amount)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">{p.method}</Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-600">
+                          {p.gateway || '—'}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-slate-600">
+                          {p.gateway_payment_id || '—'}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={p.status} />
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">
+                          {formatDateTime(p.paid_at)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setRefPaymentId(p.id);
+                              setActiveTab('refund');
+                            }}
+                          >
+                            Refund
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="payment" className="max-w-2xl">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Record Payment</CardTitle>
@@ -265,40 +389,28 @@ function PaymentsContent() {
                   </div>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>Auto-Allocate Invoice (optional)</Label>
-                    <Select
-                      value={payInvoiceId}
-                      onValueChange={(v) => {
-                        if (v) setPayInvoiceId(v);
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="NONE">Unallocated</SelectItem>
-                        {invoices
-                          .filter((i) => Number(i.outstanding) > 0)
-                          .map((inv) => (
-                            <SelectItem key={inv.id} value={inv.id}>
-                              {inv.invoice_no} (Due: ₹{inv.outstanding})
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="payIdem">Idempotency Key</Label>
-                    <Input
-                      id="payIdem"
-                      className="font-mono text-xs"
-                      value={payIdemKey}
-                      onChange={(e) => setPayIdemKey(e.target.value)}
-                      required
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <Label>Auto-Allocate Invoice (optional)</Label>
+                  <Select
+                    value={payInvoiceId}
+                    onValueChange={(v) => {
+                      if (v) setPayInvoiceId(v);
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">Unallocated</SelectItem>
+                      {invoices
+                        .filter((i) => Number(i.outstanding) > 0)
+                        .map((inv) => (
+                          <SelectItem key={inv.id} value={inv.id}>
+                            {inv.invoice_no} (Due: ₹{inv.outstanding})
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <Button type="submit" disabled={recordingPay}>
@@ -317,8 +429,8 @@ function PaymentsContent() {
                       Payment Recorded: ₹{lastPayment.amount} (
                       {lastPayment.method})
                     </p>
-                    <p className="font-mono text-emerald-700">
-                      ID: {lastPayment.id}
+                    <p className="text-emerald-700">
+                      Status: {lastPayment.status}
                     </p>
                   </div>
                 </div>
@@ -348,28 +460,16 @@ function PaymentsContent() {
                     required
                   />
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="refAmt">Refund Amount (₹)</Label>
-                    <Input
-                      id="refAmt"
-                      type="number"
-                      min={1}
-                      value={refAmount}
-                      onChange={(e) => setRefAmount(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="refIdem">Idempotency Key</Label>
-                    <Input
-                      id="refIdem"
-                      className="font-mono text-xs"
-                      value={refIdemKey}
-                      onChange={(e) => setRefIdemKey(e.target.value)}
-                      required
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="refAmt">Refund Amount (₹)</Label>
+                  <Input
+                    id="refAmt"
+                    type="number"
+                    min={1}
+                    value={refAmount}
+                    onChange={(e) => setRefAmount(e.target.value)}
+                    required
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="refReason">Reason</Label>

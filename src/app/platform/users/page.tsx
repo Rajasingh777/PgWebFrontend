@@ -244,8 +244,8 @@ export default function PlatformUsersPage() {
                       {formatDateTime(pu.created_at)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1.5">
-                        {!pu.is_root && (
+                      {!pu.is_root && (
+                        <div className="flex justify-end gap-1.5">
                           <Button
                             variant="outline"
                             size="sm"
@@ -260,17 +260,17 @@ export default function PlatformUsersPage() {
                             <UserCog className="mr-1.5 h-3.5 w-3.5" />
                             {pu.status === 'ACTIVE' ? 'Disable' : 'Enable'}
                           </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          className="h-8 w-8 rounded-lg border-slate-200"
-                          title="Reset Password"
-                          onClick={() => setResetTarget(pu)}
-                        >
-                          <Lock className="h-4 w-4 text-slate-600" />
-                        </Button>
-                      </div>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-8 w-8 rounded-lg border-slate-200"
+                            title="Reset Password"
+                            onClick={() => setResetTarget(pu)}
+                          >
+                            <Lock className="h-4 w-4 text-slate-600" />
+                          </Button>
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

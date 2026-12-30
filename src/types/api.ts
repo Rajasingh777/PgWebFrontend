@@ -974,6 +974,7 @@ export interface PlatformModuleHealth {
 
 export interface PlatformHealthResponse {
   overallStatus: 'up' | 'degraded' | string;
+  checkedAt?: string;
   totalModules: number;
   downModulesCount: number;
   downModules: string[];

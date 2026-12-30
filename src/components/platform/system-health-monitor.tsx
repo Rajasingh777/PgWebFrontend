@@ -14,8 +14,10 @@ import {
   RefreshCw,
   ServerCrash,
 } from 'lucide-react';
+import { useAuth } from '@/contexts/auth-context';
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type { PlatformHealthResponse } from '@/types/api';
+import { formatDateTime } from '@/components/shared-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -47,6 +49,9 @@ export function SystemHealthMonitor({
 }: {
   embedded?: boolean;
 }) {
+  const { platformUser } = useAuth();
+  const isRootOwner = Boolean(platformUser?.is_root);
+
   const [health, setHealth] = useState<PlatformHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedModules, setExpandedModules] = useState<
@@ -54,6 +59,10 @@ export function SystemHealthMonitor({
   >({});
 
   const loadHealth = useCallback(async () => {
+    if (!isRootOwner) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await apiRequest<PlatformHealthResponse>('/platform/health');
@@ -63,7 +72,7 @@ export function SystemHealthMonitor({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isRootOwner]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -82,6 +91,10 @@ export function SystemHealthMonitor({
   const isUp = health?.overallStatus?.toLowerCase() === 'up';
   const downCount = health?.downModulesCount ?? 0;
 
+  if (!isRootOwner) {
+    return null;
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -91,6 +104,11 @@ export function SystemHealthMonitor({
           </h2>
           <p className="text-xs text-slate-500">
             Real-time module availability, response latency, and endpoint status.
+            {health?.checkedAt && (
+              <span className="ml-2 font-mono text-slate-400">
+                Last checked: {formatDateTime(health.checkedAt)}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">

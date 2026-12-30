@@ -20,6 +20,7 @@ import {
 import { apiRequest, getErrorMessage } from '@/lib/api-client';
 import type { PlatformDashboard } from '@/types/api';
 import { PageHeader } from '@/components/shared-ui';
+import { SystemHealthMonitor } from '@/components/platform/system-health-monitor';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
@@ -258,6 +259,7 @@ export default function PlatformDashboardPage() {
           </CardContent>
         </Card>
       </div>
+      <SystemHealthMonitor embedded />
     </div>
   );
 }

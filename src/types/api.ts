@@ -956,3 +956,27 @@ export interface TenantContextResponse {
   enabledModules: TenantModulesMap;
   properties: PropertyItem[];
 }
+
+export interface PlatformEndpointHealth {
+  method: string;
+  path: string;
+  status: 'up' | 'down' | string;
+  latencyMs?: number;
+}
+
+export interface PlatformModuleHealth {
+  module: string;
+  status: 'up' | 'down' | string;
+  latencyMs: number;
+  endpointsCount: number;
+  endpoints: PlatformEndpointHealth[];
+}
+
+export interface PlatformHealthResponse {
+  overallStatus: 'up' | 'degraded' | string;
+  totalModules: number;
+  downModulesCount: number;
+  downModules: string[];
+  uptimeSeconds: number;
+  modules: PlatformModuleHealth[];
+}

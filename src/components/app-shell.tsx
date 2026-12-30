@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Activity,
   ArrowLeft,
   BarChart3,
   Building2,
@@ -116,6 +117,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           label: 'Platform Dashboard',
           href: '/platform/dashboard',
           icon: LayoutDashboard,
+        },
+        {
+          label: 'System Health',
+          href: '/platform/health',
+          icon: Activity,
         },
         {
           label: 'Organizations',
